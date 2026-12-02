@@ -47,6 +47,8 @@ Open `.env` and set `OPENROUTER_API_KEY=...`. Or skip the key and run [Ollama](h
 npm run dev
 ```
 
+On Windows you can instead right-click `start-ghostdesk.ps1` and choose **Run with PowerShell** (or run `powershell -ExecutionPolicy Bypass -File .\start-ghostdesk.ps1`): it checks Docker, builds once, starts the production server and opens the browser.
+
 Open <http://localhost:3000>, pick a model in the header and say hello. To give the bot a computer, open the **Computer** tab and press **Start Computer**. The first start builds the image (about 700 MB, several minutes); later starts take seconds.
 
 ## Using it

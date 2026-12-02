@@ -10,11 +10,13 @@ if (Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyCont
     exit 0
 }
 
-docker info *> $null
+# cmd swallows docker's stderr; under ErrorActionPreference=Stop, PowerShell 5.1 would turn it into a fatal error.
+cmd /c "docker info >nul 2>&1"
 if ($LASTEXITCODE -ne 0) {
     Write-Warning "Docker Desktop is not running. Chat, memory and routines will work, but bot computers will not start until you launch Docker Desktop."
 }
 
+# After a git pull, delete the .next folder to force a fresh build.
 if (-not (Test-Path ".next\BUILD_ID")) {
     Write-Host "No production build found. Running npm run build (first time only, a few minutes)..."
     npm run build
@@ -29,4 +31,4 @@ Start-Job -ArgumentList $url -ScriptBlock {
 } | Out-Null
 
 Write-Host "Starting GhostDesk at $url (Ctrl+C to stop)..."
-npm run start
+try { npm run start } finally { Get-Job | Remove-Job -Force }
