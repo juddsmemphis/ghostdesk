@@ -1,0 +1,53 @@
+import Database from "better-sqlite3";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import fs from "node:fs";
+import path from "node:path";
+import type { UIMessage } from "ai";
+import { chats, settings } from "./schema";
+
+const g = globalThis as unknown as { __db?: ReturnType<typeof drizzle> };
+
+function open() {
+  const file = path.resolve(process.env.DATABASE_PATH || "data/ghostdesk.db");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const sqlite = new Database(file);
+  sqlite.pragma("journal_mode = WAL");
+  sqlite.pragma("busy_timeout = 3000");
+  // shortcut: inline CREATE TABLE instead of drizzle-kit migrations; add migrations when a table needs altering.
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, messages TEXT NOT NULL, updated_at INTEGER NOT NULL);
+               CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
+  return drizzle(sqlite);
+}
+
+const db = () => (g.__db ??= open());
+
+export function loadChat(id: string): { messages: UIMessage[]; updatedAt: number } {
+  const row = db().select().from(chats).where(eq(chats.id, id)).get();
+  return row ? { messages: JSON.parse(row.messages) as UIMessage[], updatedAt: row.updatedAt } : { messages: [], updatedAt: 0 };
+}
+
+export function saveChat(id: string, messages: UIMessage[]) {
+  const row = { id, messages: JSON.stringify(messages), updatedAt: Date.now() };
+  db().insert(chats).values(row).onConflictDoUpdate({ target: chats.id, set: row }).run();
+}
+
+/**
+ * Combine what the browser (or a background run) holds with what is stored, by message id: stored order wins,
+ * known ids take the incoming version, new ids are appended. Stops a slow chat from erasing a routine's result.
+ */
+export function mergeMessages(stored: UIMessage[], incoming: UIMessage[]): UIMessage[] {
+  const next = new Map(incoming.map((m) => [m.id, m]));
+  const out = stored.map((m) => next.get(m.id) ?? m);
+  const have = new Set(stored.map((m) => m.id));
+  return out.concat(incoming.filter((m) => !have.has(m.id)));
+}
+
+/** Read-merge-write in one synchronous step (better-sqlite3 is sync), so concurrent runs cannot interleave. */
+export function mergeChat(id: string, incoming: UIMessage[]) {
+  saveChat(id, mergeMessages(loadChat(id).messages, incoming));
+}
+
+export const getSetting = (key: string) => db().select().from(settings).where(eq(settings.key, key)).get()?.value;
+export const setSetting = (key: string, value: string) =>
+  void db().insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } }).run();

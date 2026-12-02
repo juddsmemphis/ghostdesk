@@ -1,0 +1,138 @@
+﻿# GhostDesk
+
+**A self-hosted AI teammate that has its own computer.**
+
+GhostDesk runs persistent bots on your machine. Each bot has its personality and memory in plain Markdown files, its own isolated Linux desktop with a real browser, and a rule that it asks you before it does anything risky. You can watch its screen live, take over the mouse to log in by hand, and rewind the whole computer if something goes wrong.
+
+It is an open source alternative to hosted agent products: your files, your models, your keys. Nothing leaves your machine except calls to the model provider you choose.
+
+## Features
+
+- **Isolated bot computers.** Every bot gets its own Docker container: Ubuntu 24.04 with Python, Node.js and Chromium, running a full desktop. The bot's shell and browser tools run inside it, with only `bots/<id>/workspace/` shared with your disk.
+- **Live screen with takeover.** Watch the bot work through an embedded noVNC view. Click **Take Control** to use the mouse and keyboard yourself (for example to sign in to a site with 2FA), then **Hand Back**. The bot reuses that logged-in browser session.
+- **Snapshot and rewind.** Save the computer's state (installed packages, browser profile) and restore it later.
+- **Markdown brain.** `SOUL.md` (personality and rules), `MEMORY.md` (persistent notes) and `ROUTINES.md` (scheduled tasks) are ordinary files. Edit them in the web UI or in any editor; changes apply to the very next message and show up live in the UI.
+- **Cron routines.** Describe a task and a cron schedule in `ROUTINES.md`; the bot runs it in the background and posts the result into its chat.
+- **Multiple bots.** Create as many bots as you like from the header. Each has its own files, chat, routines and container.
+- **Approval gate.** Tools marked as needing approval pause and show an **Approve / Reject** card in the chat. Shell commands that are not clearly read-only, and browser clicks or form submits, always ask first.
+- **Telegram approvals (optional).** The same cards are sent to your phone with Approve / Reject buttons, so a routine can wait for you while you are away from the desk.
+- **Any model.** OpenRouter or local Ollama, picked from a dropdown in the chat header.
+- **No database to set up.** Chat history is a local SQLite file.
+
+## Setup in 3 steps
+
+You need [Node.js 22+](https://nodejs.org/). [Docker](https://www.docker.com/products/docker-desktop/) is only needed for the bot computers (chat, memory, routines and Telegram work without it).
+
+**1. Clone and install**
+
+```bash
+git clone https://github.com/juddsmemphis/ghostdesk.git
+cd ghostdesk
+npm install
+```
+
+**2. Add a model**
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set `OPENROUTER_API_KEY=...`. Or skip the key and run [Ollama](https://ollama.com/) locally: its models appear automatically. (On Windows PowerShell use `copy .env.example .env`.)
+
+**3. Start it**
+
+```bash
+npm run dev
+```
+
+Open <http://localhost:3000>, pick a model in the header and say hello. To give the bot a computer, open the **Computer** tab and press **Start Computer**. The first start builds the image (about 700 MB, several minutes); later starts take seconds.
+
+## Using it
+
+| Where | What you do |
+| --- | --- |
+| Chat header | Switch or create bots (**+**), choose the model, clear the chat |
+| **Computer** tab | Start / Stop, Take Control / Hand Back, Refresh Screen, Snapshot, Rewind |
+| **Brain** tab | Edit `SOUL.md`, `MEMORY.md`, `ROUTINES.md`; the ROUTINES tab shows what is scheduled and any errors |
+| Chat | Approve or Reject tool calls that ask first |
+
+Try: *"Remember that I prefer short answers"* (asks before writing to `MEMORY.md`), or *"Open example.com and tell me what it says"* (needs the computer running).
+
+### Routines
+
+Each `##` section with a `- Cron:` (5 fields) and a `- Do:` prompt is a routine:
+
+```markdown
+## Morning summary
+- Cron: 0 8 * * 1-5
+- Do: Summarize the notes in /workspace and list today's priorities.
+- Model: ollama:llama3.2
+```
+
+`- Model:` is optional; without it the model you last used in that bot's chat is used. Routines run only while GhostDesk is running, each with fresh context (not the chat history), and the prompt and result appear in the bot's chat. If a routine needs approval it waits in the chat (and on Telegram) until you answer.
+
+### Telegram approvals
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
+2. Message your new bot once from your own account, and find your Telegram user id (for example with @userinfobot).
+3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` and restart.
+
+GhostDesk long-polls Telegram, so no public URL is needed. Only your own private chat can answer; anyone else gets "Not allowed". The tool name and its input (for example the shell command) are sent to Telegram. After you answer from your phone, the bot continues using the model you last used in the web UI.
+
+## Configuration
+
+Copy `.env.example` to `.env`. Everything is optional.
+
+| Variable | Purpose |
+| --- | --- |
+| `OPENROUTER_API_KEY` | Enables OpenRouter models in the dropdown |
+| `OPENROUTER_MODELS` | Comma-separated OpenRouter model ids to list (a short default list is built in) |
+| `OLLAMA_BASE_URL` | Ollama address (default `http://localhost:11434`) |
+| `TOOL_APPROVAL_SECRET` | Signs approvals; generated and stored in the database if blank |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Enable Telegram approvals (set both) |
+| `ROUTINES_TIMEZONE` | Time zone for cron schedules (default: the machine's) |
+| `BOTS_DIR`, `DATABASE_PATH` | Move the bots folder (default `./bots`) or the SQLite file (default `./data/ghostdesk.db`) |
+
+## Safety model
+
+- **Local, single user, no login.** Do not expose the port to the internet or a shared network.
+- **Approvals are signed by the server**, so a tampered browser cannot fake an Approve. `run_bash` asks unless the command is plainly read-only (a short allowlist; chaining, redirects and substitutions always ask). `browse_web` asks before clicks, key presses and form submits.
+- **The bot computer is isolated, not hardened.** It is a container with limited memory and process count, a desktop reachable only on `127.0.0.1`, and one shared folder (`bots/<id>/workspace/`, writable by the bot). It has normal outbound internet access and runs as root inside the container, so treat what you let it browse and run accordingly.
+- **Take Control's view-only mode is a client-side flag**: fine for one local user, not a security boundary.
+- Your bots, memory, chats and database live in `bots/` and `data/`, which are git-ignored. Never commit them.
+
+## Project layout
+
+```
+src/app/                Next.js UI and API routes
+src/components/         Chat, bot switcher, approval card, Computer (VNC), Brain editor
+src/server/             brain files, SQLite (Drizzle), model router, tools, runner,
+                        scheduler, Docker manager, Telegram bridge
+src/instrumentation.ts  starts the scheduler and Telegram bridge with the server
+docker/bot-computer/    the bot desktop image (Ubuntu, Chromium, Xvfb, x11vnc, noVNC)
+templates/default/      the starting SOUL / MEMORY / ROUTINES for a new bot
+bots/  data/            your bots and database (git-ignored)
+```
+
+Tools are defined in `src/server/tools.ts`; mark one `requiresApproval` and the gate is enforced for you.
+
+## Development
+
+```bash
+npm run dev         # dev server
+npm run build       # production build
+npm start           # run the production build
+npm run typecheck
+npm test            # uses temporary directories only, never ./bots or ./data
+```
+
+## Troubleshooting
+
+- **"Docker offline" in the Computer tab:** start Docker Desktop (or the Docker daemon) and reload.
+- **No models in the dropdown:** set `OPENROUTER_API_KEY`, or start Ollama and pull a model.
+- **Routines or Telegram do nothing:** they start with the server. Restart `npm run dev` after changing `.env`.
+- **Screen blank after a change:** press **Refresh Screen**.
+
+## License
+
+MIT. See [LICENSE](./LICENSE).
