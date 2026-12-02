@@ -23,6 +23,8 @@ test("ask_bot exists only while the chain is short, and refuses self and unknown
   const run = (i: object) => tools.ask_bot.execute!(i, {});
   assert.equal(await run({ bot: "gamma", message: "hi" }), "That is you. Ask a different bot.");
   assert.match(await run({ bot: "nobody", message: "hi" }), /^No bot "nobody"/);
+  await run({ bot: "nobody", message: "hi" }); // third ask of this run
+  assert.match(await run({ bot: "nobody", message: "hi" }), /^Ask limit reached/);
 });
 
 test("@mentions in the composer pick out other bots", () => {

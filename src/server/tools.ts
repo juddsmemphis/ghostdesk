@@ -43,9 +43,11 @@ export const browseNeedsApproval = (i: z.infer<typeof browseInput>) => !!i.actio
 
 /** A bot may ask another bot, which may ask a third; after that the chain stops so two bots cannot loop forever. */
 export const MAX_ASK_DEPTH = 2;
+/** And within one run, at most this many asks, so a single turn cannot fan out across the whole desk. */
+export const MAX_ASKS_PER_RUN = 3;
 
-/** Tools are built per bot, so memory and the container always belong to the bot that is running. */
-export const makeTools = (bot: string, askDepth = 0) => ({
+/** Tools are built per bot (and per run), so memory and the container always belong to the bot that is running. */
+export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
   get_time: define("get_time", {
     description: "Get the current date and time on this machine.",
     inputSchema: z.object({}),
@@ -93,6 +95,7 @@ export const makeTools = (bot: string, askDepth = 0) => ({
       description: `Send a message to another bot on this desk and wait for its reply. The other bot sees it in its own chat and answers with its own memory and tools. Bots: ${listBots().join(", ")}.`,
       inputSchema: z.object({ bot: z.string().describe("the other bot's id"), message: z.string().min(1).max(4000) }),
       execute: async ({ bot: target, message }) => {
+        if (++asks.n > MAX_ASKS_PER_RUN) return `Ask limit reached for this run (${MAX_ASKS_PER_RUN}). Answer with what you have.`;
         if (target === bot) return "That is you. Ask a different bot.";
         if (!botExists(target)) return `No bot "${target}". Bots: ${listBots().join(", ")}`;
         return ask(target, `From ${bot}: ${message}`, undefined, askDepth + 1);

@@ -9,6 +9,7 @@ export async function POST(req: Request) {
     const bot = botOf(req);
     const { text } = (await req.json()) as { text?: unknown };
     if (typeof text !== "string" || !text.trim()) throw new Error("text is required");
+    if (text.length > 4000) throw new Error("text is too long (4000 characters max)");
     return Response.json({ reply: await ask(bot, text) });
   } catch (e) {
     return fail(e);

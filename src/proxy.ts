@@ -13,7 +13,10 @@ export function proxy(req: NextRequest) {
   try {
     host = new URL(origin).host;
   } catch {}
-  if (host !== req.headers.get("host")) return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
+  // Must match the Host header and be a loopback name, so a DNS-rebinding page cannot pass as "same origin".
+  if (host !== req.headers.get("host") || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) {
+    return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
+  }
   return NextResponse.next();
 }
 
