@@ -8,6 +8,7 @@ import { NewBot } from "./NewBot";
 import { Profile } from "./Profile";
 import { Rail } from "./Rail";
 import { SettingsDialog } from "./Settings";
+import { VaultDialog } from "./Vault";
 
 type ComputerStatus = { docker: boolean; image: "missing" | "building" | "ready"; state: "absent" | "stopped" | "running"; screenReady: boolean };
 export type ComputerState = "off" | "starting" | "awake" | "building" | "nodocker";
@@ -37,6 +38,7 @@ export function Workspace() {
   const [profileOpen, setProfileOpen] = useState(false); // below 1100px the profile is a sheet
   const [newBot, setNewBot] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [vault, setVault] = useState(false);
   const [computer, setComputer] = useState<ComputerStatus | null>(null);
   const [settingsVersion, setSettingsVersion] = useState(0);
   const seen = useRef<Record<string, number>>({});
@@ -114,7 +116,7 @@ export function Workspace() {
   return (
     <main className="grid h-screen grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)] desk:grid-cols-[280px_minmax(0,1fr)_340px]">
       <div className={`${railCls} min-h-0 min-w-0 flex-col`}>
-        <Rail bots={bots} current={bot} unread={unread} onPick={choose} onNew={() => setNewBot(true)} onSettings={() => setSettings(true)} />
+        <Rail bots={bots} current={bot} unread={unread} onPick={choose} onNew={() => setNewBot(true)} onSettings={() => setSettings(true)} onVault={() => setVault(true)} />
       </div>
 
       <div className={`${mainCls} min-h-0 min-w-0 flex-col`}>
@@ -137,6 +139,7 @@ export function Workspace() {
       </div>
 
       {newBot && <NewBot templates={templates} onCreate={create} onClose={() => setNewBot(false)} />}
+      {vault && <VaultDialog onClose={() => setVault(false)} />}
       {settings && <SettingsDialog onClose={() => setSettings(false)} onChanged={() => setSettingsVersion((v) => v + 1)} />}
     </main>
   );

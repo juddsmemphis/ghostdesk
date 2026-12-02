@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ask } from "./ask";
 import { appendMemory, appendTeam, botExists, listBots } from "./brain";
 import { exec } from "./computer";
+import { resolveVaultRefs, usesVault } from "./vault";
 
 type Gate<I> = boolean | ((input: I) => boolean);
 const gates = new Map<string, Gate<never>>();
@@ -38,8 +39,8 @@ const browseInput = z.object({
   actions: z.array(action).max(20).optional(),
 });
 
-/** Opening a page and typing into fields is free; clicking, pressing keys or submitting can post a form, so those ask. */
-export const browseNeedsApproval = (i: z.infer<typeof browseInput>) => !!i.actions?.some((a) => a.type !== "fill");
+/** Opening a page and typing into fields is free; clicking, pressing keys, submitting, or filling anything from the Vault asks. */
+export const browseNeedsApproval = (i: z.infer<typeof browseInput>) => !!i.actions?.some((a) => a.type !== "fill") || usesVault(i.actions);
 
 /** A bot may ask another bot, which may ask a third; after that the chain stops so two bots cannot loop forever. */
 export const MAX_ASK_DEPTH = 2;
@@ -86,7 +87,13 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
     inputSchema: browseInput,
     requiresApproval: browseNeedsApproval,
     execute: async (input) => {
-      const { code, output } = await exec(bot, ["node", "/opt/ghostdesk/browse.js", JSON.stringify(input)], 90_000);
+      let actions = input.actions;
+      try {
+        actions = actions && resolveVaultRefs(input.url, actions); // real values go to the browser only, never into the model's context
+      } catch (e) {
+        return `Vault: ${(e as Error).message}`;
+      }
+      const { code, output } = await exec(bot, ["node", "/opt/ghostdesk/browse.js", JSON.stringify({ ...input, actions })], 90_000);
       return code === 0 ? output : `Browser error: ${output}`;
     },
   }),

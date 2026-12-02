@@ -17,6 +17,7 @@ It is an open source alternative to hosted agent products: your files, your mode
 - **Cron routines.** Describe a task and a cron schedule in `ROUTINES.md`; the bot runs it in the background and posts the result into its chat.
 - **Multiple bots.** Create as many bots as you like, each with a personality template, its own files, chat, routines and container.
 - **Bots talk to each other.** A bot can hand a question to another bot with `ask_bot` and get the answer back; you can send one message to several bots with `@name` in the composer. Every bot reads the shared `TEAM.md`, and the `share` tool writes to it.
+- **Vault.** Save logins and contact details once (Vault, bottom of the bot list). A bot fills them into a page by name, never sees the values, can only use a login on its own site, and asks you before every use. Stored encrypted in `data/vault.json`; set `VAULT_SECRET` in `.env` to hold the key yourself.
 - **Library and attachments.** Files a bot saves in its workspace, and files you attach in the chat, are listed in its profile.
 - **Approval gate.** Tools marked as needing approval pause and show an **Approve / Reject** card in the chat. Shell commands that are not clearly read-only, and browser clicks or form submits, always ask first.
 - **Telegram (optional).** Approval cards reach your phone with Approve / Reject buttons, and you can chat with any bot from Telegram (`/bot <id>` to switch).
@@ -95,7 +96,8 @@ Copy `.env.example` to `.env`. Everything is optional.
 | `OPENROUTER_MODELS` | Comma-separated OpenRouter model ids to list (a short default list is built in) |
 | `OLLAMA_BASE_URL` | Ollama address (default `http://localhost:11434`) |
 | `TOOL_APPROVAL_SECRET` | Signs approvals; generated and stored in the database if blank |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Enable Telegram approvals (set both) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Enable Telegram approvals and chat (set both) |
+| `VAULT_SECRET` | Key for the encrypted Vault. Optional: without it a random secret is kept in the local database |
 | `ROUTINES_TIMEZONE` | Time zone for cron schedules (default: the machine's) |
 | `BOTS_DIR`, `DATABASE_PATH` | Move the bots folder (default `./bots`) or the SQLite file (default `./data/ghostdesk.db`) |
 

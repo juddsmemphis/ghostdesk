@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/server/gate.test.ts src/server/slice3.test.ts src/server/telegram.test.ts src/server/phase1.test.ts src/server/phase2.test.ts"
+    "test": "node --import tsx --test src/server/gate.test.ts src/server/slice3.test.ts src/server/telegram.test.ts src/server/phase1.test.ts src/server/phase2.test.ts src/server/phase3.test.ts"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.192",

@@ -27,9 +27,11 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
     case "run_bash":
       return { verb: "Run in its computer", detail: String(i.command ?? "") };
     case "browse_web": {
-      const actions = (i.actions as { type: string }[] | undefined) ?? [];
+      const actions = (i.actions as { type: string; value?: string }[] | undefined) ?? [];
       const n = actions.filter((a) => a.type !== "fill").length;
-      return { verb: n ? `Open ${host(String(i.url))} and ${n === 1 ? "click or submit once" : `take ${n} actions`}` : `Open ${host(String(i.url))}` };
+      const vault = actions.some((a) => /^vault:/.test(a.value ?? ""));
+      const what = [vault && "fill in details from the Vault", n > 0 && (n === 1 ? "click or submit once" : `take ${n} actions`)].filter(Boolean).join(" and ");
+      return { verb: what ? `Open ${host(String(i.url))} and ${what}` : `Open ${host(String(i.url))}` };
     }
     case "remember":
       return { verb: "Remember", detail: String(i.note ?? "") };
