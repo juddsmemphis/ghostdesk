@@ -8,7 +8,14 @@ const { chromium } = require("playwright");
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   if (url) await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
   for (const a of actions) {
-    if (a.type === "fill") await page.fill(a.selector, a.value ?? "", { timeout: 10000 });
+    if (a.type === "fill") {
+      // A Vault login carries the site it belongs to; check the page we are on *now*, after any redirects or clicks.
+      if (a.site) {
+        const host = new URL(page.url()).hostname.toLowerCase().replace(/^www\./, "");
+        if (host !== a.site && !host.endsWith("." + a.site)) throw new Error(`refused to fill a Vault value on ${host}: it belongs to ${a.site}`);
+      }
+      await page.fill(a.selector, a.value ?? "", { timeout: 10000 });
+    }
     else if (a.type === "click") await page.click(a.selector, { timeout: 10000 });
     else if (a.type === "press") await page.press(a.selector, a.value ?? "Enter", { timeout: 10000 });
     else if (a.type === "submit") await page.locator(a.selector).evaluate((f) => f.requestSubmit());

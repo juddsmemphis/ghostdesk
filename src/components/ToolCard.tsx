@@ -27,11 +27,13 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
     case "run_bash":
       return { verb: "Run in its computer", detail: String(i.command ?? "") };
     case "browse_web": {
-      const actions = (i.actions as { type: string; value?: string }[] | undefined) ?? [];
+      const actions = (i.actions as { type: string; selector: string; value?: string }[] | undefined) ?? [];
       const n = actions.filter((a) => a.type !== "fill").length;
       const vault = actions.some((a) => /^vault:/.test(a.value ?? ""));
       const what = [vault && "fill in details from the Vault", n > 0 && (n === 1 ? "click or submit once" : `take ${n} actions`)].filter(Boolean).join(" and ");
-      return { verb: what ? `Open ${host(String(i.url))} and ${what}` : `Open ${host(String(i.url))}` };
+      // Every step is listed so the user can see exactly what gets typed where before approving.
+      const steps = actions.map((a) => `${a.type} ${a.selector}${a.value ? (a.value.startsWith("vault:") ? ` ← ${a.value}` : ` = "${a.value.slice(0, 60)}"`) : ""}`);
+      return { verb: what ? `Open ${host(String(i.url))} and ${what}` : `Open ${host(String(i.url))}`, detail: steps.length ? `${String(i.url)}\n${steps.join("\n")}` : String(i.url) };
     }
     case "remember":
       return { verb: "Remember", detail: String(i.note ?? "") };
@@ -65,7 +67,7 @@ export function ToolCard({ part, respond, bot }: { part: ToolPart; respond: (app
         <span className="font-medium">{verb}</span>
         <span className={`ml-auto shrink-0 text-[12px] ${asking ? "rounded-full bg-[#222a10] px-2 py-0.5 font-medium text-accent" : part.state === "output-error" ? "text-negative" : "text-faint"}`}>{status}</span>
       </div>
-      {detail && <p className={`mt-1 break-words ${name === "run_bash" ? "font-mono text-[13px]" : ""} text-muted`}>{detail}</p>}
+      {detail && <p className={`mt-1 whitespace-pre-line break-words ${name === "run_bash" || name === "browse_web" ? "font-mono text-[13px]" : ""} text-muted`}>{detail}</p>}
       {asking && (
         <div className="mt-3 flex items-center gap-2">
           <button onClick={() => respond(asking.id, true)} className="btn-primary h-8">

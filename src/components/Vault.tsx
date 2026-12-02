@@ -91,7 +91,7 @@ export function VaultDialog({ onClose }: { onClose: () => void }) {
             {kind === "login" && (
               <label className="block text-[13px] text-muted">
                 Site it belongs to
-                <input value={site} onChange={(e) => setSite(e.target.value)} placeholder="github.com" className="field mt-1" />
+                <input value={site} onChange={(e) => setSite(e.target.value)} placeholder="github.com" required className="field mt-1" />
               </label>
             )}
             {spec.map((f) => (

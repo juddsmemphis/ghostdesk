@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ask } from "./ask";
 import { appendMemory, appendTeam, botExists, listBots } from "./brain";
 import { exec } from "./computer";
-import { resolveVaultRefs, usesVault } from "./vault";
+import { resolveVaultRefs, scrubValues, usesVault } from "./vault";
 
 type Gate<I> = boolean | ((input: I) => boolean);
 const gates = new Map<string, Gate<never>>();
@@ -88,13 +88,20 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
     requiresApproval: browseNeedsApproval,
     execute: async (input) => {
       let actions = input.actions;
+      let values: string[] = [];
       try {
-        actions = actions && resolveVaultRefs(input.url, actions); // real values go to the browser only, never into the model's context
+        if (actions && usesVault(actions)) {
+          // The fill-time site check lives in browse.js; a computer built from an older image would skip it, so refuse.
+          const probe = await exec(bot, ["grep", "-c", "a.site", "/opt/ghostdesk/browse.js"]);
+          if (probe.code !== 0) return "Vault: this bot computer was built from an older image. Put it to sleep and wake it up again to rebuild, then retry.";
+          ({ actions, values } = resolveVaultRefs(input.url, actions)); // real values go to the browser only, never into the model's context
+        }
       } catch (e) {
         return `Vault: ${(e as Error).message}`;
       }
       const { code, output } = await exec(bot, ["node", "/opt/ghostdesk/browse.js", JSON.stringify({ ...input, actions })], 90_000);
-      return code === 0 ? output : `Browser error: ${output}`;
+      const safe = scrubValues(output, values);
+      return code === 0 ? safe : `Browser error: ${safe}`;
     },
   }),
   ...(askDepth < MAX_ASK_DEPTH && {
