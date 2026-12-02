@@ -94,6 +94,7 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
     ask_bot: define("ask_bot", {
       description: `Send a message to another bot on this desk and wait for its reply. The other bot sees it in its own chat and answers with its own memory and tools. Bots: ${listBots().join(", ")}.`,
       inputSchema: z.object({ bot: z.string().describe("the other bot's id"), message: z.string().min(1).max(4000) }),
+      requiresApproval: true, // a human starts every bot-to-bot conversation; @mentions from the composer are already the human
       execute: async ({ bot: target, message }) => {
         if (++asks.n > MAX_ASKS_PER_RUN) return `Ask limit reached for this run (${MAX_ASKS_PER_RUN}). Answer with what you have.`;
         if (target === bot) return "That is you. Ask a different bot.";
