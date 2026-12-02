@@ -3,20 +3,31 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { useEffect, useRef, useState } from "react";
-import { BotSwitcher } from "./BotSwitcher";
+import Markdown from "react-markdown";
+import { Ghost, botName } from "./Ghost";
+import { SetupCard } from "./Settings";
 import { ToolCard, type ToolPart } from "./ToolCard";
+import type { ComputerState } from "./Workspace";
 
 type Model = { id: string; label: string };
 
-type Props = { bot: string; bots: string[]; onBot: (id: string) => void; onCreate: (id: string) => Promise<string | undefined> };
+type Props = { bot: string; computer: ComputerState; onBack: () => void; onProfile: () => void; onSettings: () => void };
 
-export function Chat({ bot, bots, onBot, onCreate }: Props) {
-  const [models, setModels] = useState<Model[]>([]);
+const STARTERS = [
+  { label: "Remember something", text: "Remember that I prefer short answers." },
+  { label: "Look at a website", text: "Open https://news.ycombinator.com in your computer and tell me the top three stories." },
+  { label: "Set up a routine", text: "Add a routine to your ROUTINES.md that runs every weekday at 8:00 and lists what is in /workspace. Show me the section you will add first." },
+];
+
+export function Chat({ bot, computer, onBack, onProfile, onSettings }: Props) {
+  const [models, setModels] = useState<Model[] | null>(null);
   const [model, setModel] = useState("");
   const modelRef = useRef(model);
   modelRef.current = model;
   const [input, setInput] = useState("");
+  const [attaching, setAttaching] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const file = useRef<HTMLInputElement>(null);
 
   const { messages, setMessages, sendMessage, addToolApprovalResponse, status, error, stop } = useChat({
     transport: new DefaultChatTransport({ api: `/api/chat?bot=${bot}`, body: () => ({ model: modelRef.current }) }),
@@ -27,19 +38,22 @@ export function Chat({ bot, bots, onBot, onCreate }: Props) {
   const statusRef = useRef(status);
   statusRef.current = status;
 
-  useEffect(() => {
-    fetch(`/api/chat?bot=${bot}`).then((r) => r.json()).then((d) => {
-      seen.current = d.updatedAt;
-      setMessages(d.messages);
-    });
+  const loadModels = () =>
     fetch("/api/models").then((r) => r.json()).then((d: { models: Model[] }) => {
       setModels(d.models);
       const saved = localStorage.getItem("ghostdesk.model");
       setModel(d.models.find((m) => m.id === saved)?.id ?? d.models[0]?.id ?? "");
     });
+
+  useEffect(() => {
+    fetch(`/api/chat?bot=${bot}`).then((r) => r.json()).then((d) => {
+      seen.current = d.updatedAt;
+      setMessages(d.messages);
+    });
+    loadModels();
   }, [bot, setMessages]);
 
-  // Routine results and Telegram approvals land in the saved chat; pick them up while we are idle.
+  // Routine results and Telegram traffic land in the saved chat; pick them up while we are idle.
   useEffect(() => {
     const t = setInterval(async () => {
       if (statusRef.current !== "ready") return;
@@ -58,67 +72,135 @@ export function Chat({ bot, bots, onBot, onCreate }: Props) {
 
   const busy = status === "submitted" || status === "streaming";
   const waiting = messages.at(-1)?.parts.some((p) => (p as unknown as ToolPart).state === "approval-requested");
+  const canSend = !!model && !waiting;
+  const send = (text: string) => {
+    if (!text.trim() || busy || !canSend) return;
+    sendMessage({ text });
+    setInput("");
+  };
+
+  const attach = async (f: File) => {
+    setAttaching(true);
+    const body = new FormData();
+    body.append("file", f);
+    const res = await fetch(`/api/files?bot=${bot}`, { method: "POST", body });
+    setAttaching(false);
+    if (!res.ok) return;
+    const { path } = await res.json();
+    send(`I put a file in your workspace: /workspace/${path}. Take a look.`);
+  };
+
+  const subtitle = computer === "awake" ? "Awake" : computer === "starting" || computer === "building" ? "Waking up" : "Resting";
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-3 border-b border-zinc-800 px-4 py-3">
-        <h1 className="font-semibold tracking-tight">GhostDesk</h1>
-        <BotSwitcher bot={bot} bots={bots} onBot={onBot} onCreate={onCreate} />
+      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-rule px-4 md:px-6">
+        <button onClick={onBack} className="btn-ghost -ml-2 md:hidden" aria-label="All bots">
+          Bots
+        </button>
+        <Ghost id={bot} size={30} awake={computer === "awake"} />
+        <div className="min-w-0">
+          <h1 className="truncate text-[15px] font-semibold leading-tight">{botName(bot)}</h1>
+          <p className="text-[12px] leading-tight text-faint">{subtitle}</p>
+        </div>
         <select
           value={model}
           onChange={(e) => (setModel(e.target.value), localStorage.setItem("ghostdesk.model", e.target.value))}
-          className="ml-auto max-w-[40%] rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm"
+          className="ml-auto hidden h-9 max-w-[45%] truncate rounded-full bg-surface sm:block px-3 text-[13px] text-muted outline-none hover:text-ink focus:ring-2 focus:ring-control"
           aria-label="Model"
         >
-          {models.length === 0 && <option value="">No models: set OPENROUTER_API_KEY or start Ollama</option>}
-          {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          {models?.length === 0 && <option value="">No model yet</option>}
+          {models?.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label.replace(/^OpenRouter · /, "").replace(/^Ollama · /, "local · ")}
+            </option>
+          ))}
         </select>
         <button
           onClick={() => fetch(`/api/chat?bot=${bot}`, { method: "DELETE" }).then(() => setMessages([]))}
-          className="text-sm text-zinc-400 hover:text-zinc-100"
+          className="btn-ghost hidden sm:inline-flex"
+          title="Clear this chat"
         >
           Clear
         </button>
+        <button onClick={onProfile} className="btn-ghost desk:hidden" aria-label="Open profile">
+          Profile
+        </button>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {messages.length === 0 && <p className="text-sm text-zinc-500">Say something. Try: &ldquo;Remember that I prefer short answers.&rdquo;</p>}
-        {messages.map((m) => (
-          <div key={m.id} className={m.role === "user" ? "ml-auto max-w-[85%] rounded-lg bg-indigo-600/30 px-3 py-2" : "max-w-[85%] space-y-2"}>
-            {m.parts.map((p, i) =>
-              p.type === "text" ? (
-                <p key={i} className="whitespace-pre-wrap text-sm leading-relaxed">{p.text}</p>
-              ) : p.type.startsWith("tool-") ? (
-                <ToolCard key={i} part={p as unknown as ToolPart} respond={(id, approved) => addToolApprovalResponse({ id, approved })} />
-              ) : null,
-            )}
-          </div>
-        ))}
-        {error && <p className="text-sm text-red-400">{error.message}</p>}
-        <div ref={end} />
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6">
+        <div className="mx-auto max-w-3xl space-y-5">
+          {models && models.length === 0 && <SetupCard onDone={() => (loadModels(), onSettings)} />}
+          {messages.length === 0 && models && models.length > 0 && (
+            <div className="py-10 text-center">
+              <Ghost id={bot} size={64} awake={computer === "awake"} className="mx-auto" />
+              <p className="mt-4 text-[15px]">
+                {botName(bot)} is listening.
+              </p>
+              <p className="mt-1 text-[13px] text-muted">Talk to it like a colleague. It asks before it does anything risky.</p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {STARTERS.map((s) => (
+                  <button key={s.label} onClick={() => send(s.text)} className="chip bg-surface text-ink hover:bg-raised">
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {messages.map((m) => (
+            <div key={m.id} className={m.role === "user" ? "ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-raised px-4 py-2.5" : "max-w-[85%] space-y-3"}>
+              {m.parts.map((p, i) =>
+                p.type === "text" ? (
+                  m.role === "user" ? (
+                    <p key={i} className="whitespace-pre-wrap text-[14px] leading-relaxed">
+                      {p.text}
+                    </p>
+                  ) : (
+                    <div key={i} className="md text-[15px]">
+                      <Markdown>{p.text}</Markdown>
+                    </div>
+                  )
+                ) : p.type.startsWith("tool-") ? (
+                  <ToolCard key={i} part={p as unknown as ToolPart} bot={botName(bot)} respond={(id, approved) => addToolApprovalResponse({ id, approved })} />
+                ) : null,
+              )}
+            </div>
+          ))}
+          {busy && messages.at(-1)?.role === "user" && <p className="text-[13px] text-faint">{botName(bot)} is thinking…</p>}
+          {error && <p className="text-[13px] text-negative">{error.message}</p>}
+          <div ref={end} />
+        </div>
       </div>
 
       <form
-        className="flex gap-2 border-t border-zinc-800 p-3"
+        className="shrink-0 px-4 pb-4 pt-2 md:px-6"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!input.trim() || busy || waiting || !model) return;
-          sendMessage({ text: input });
-          setInput("");
+          send(input);
         }}
       >
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={waiting ? "Waiting for your approval above…" : "Message"}
-          disabled={waiting}
-          className="flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-indigo-500 disabled:opacity-50"
-        />
-        {busy ? (
-          <button type="button" onClick={stop} className="rounded-md bg-zinc-700 px-4 text-sm">Stop</button>
-        ) : (
-          <button disabled={!model || waiting} className="rounded-md bg-indigo-600 px-4 text-sm disabled:opacity-40">Send</button>
-        )}
+        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-full bg-surface py-1.5 pl-2 pr-1.5 focus-within:ring-2 focus-within:ring-control">
+          <input ref={file} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && attach(e.target.files[0])} />
+          <button type="button" onClick={() => file.current?.click()} disabled={attaching || !canSend} className="btn-ghost h-9 w-9 px-0 text-[20px] leading-none" aria-label="Attach a file" title="Put a file in the bot's workspace">
+            +
+          </button>
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={waiting ? "Waiting for your decision above…" : !model ? "Add a model to start" : `Message ${botName(bot)}`}
+            disabled={!canSend}
+            className="h-9 flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint disabled:opacity-60"
+          />
+          {busy ? (
+            <button type="button" onClick={stop} className="btn-secondary h-9">
+              Stop
+            </button>
+          ) : (
+            <button disabled={!canSend || !input.trim()} className="btn-primary h-9">
+              Send
+            </button>
+          )}
+        </div>
       </form>
     </section>
   );

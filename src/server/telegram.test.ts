@@ -56,6 +56,19 @@ test("a pending approval is sent to Telegram once, with Approve and Reject butto
   assert.deepEqual(keys.map((k) => k.callback_data), ["y:apNotify", "n:apNotify"]);
 });
 
+test("a text message from the phone goes to the current bot; strangers are ignored", async () => {
+  calls.length = 0;
+  const msg = (text: string, from = 42) => ({ update_id: 2, message: { message_id: 9, text, from: { id: from }, chat: { id: from } } });
+  await handle(msg("hi", 7));
+  assert.equal(sent("sendMessage").length, 0);
+  await handle(msg("/bot"));
+  assert.match(String(sent("sendMessage")[0].body.text), /Bots: default/);
+  await handle(msg("/bot nope"));
+  assert.match(String(sent("sendMessage")[1].body.text), /No bot "nope"/);
+  await handle(msg("hello")); // no model configured in tests: the error comes back as the reply
+  assert.match(String(sent("sendMessage")[2].body.text), /^default: Error: No model available/);
+});
+
 test("pressing Approve answers the saved approval; a stranger or a second tap changes nothing", async () => {
   mock.method(console, "error", () => {}); // the follow-up run has no model configured and logs that
   createBot("tgbot");

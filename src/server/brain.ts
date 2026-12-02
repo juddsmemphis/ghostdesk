@@ -13,7 +13,20 @@ const BOT_ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 export const isBotId = (id: string) => BOT_ID_RE.test(id);
 
 const botsRoot = () => path.resolve(process.env.BOTS_DIR || "bots");
-const templateDir = () => path.resolve("templates", "default");
+const templatesRoot = () => path.resolve("templates");
+const DEFAULT_TEMPLATE = "default";
+
+/** Personality templates: every folder under templates/ with a SOUL.md. "default" first. */
+export function listTemplates(): string[] {
+  const names = fs
+    .readdirSync(templatesRoot(), { withFileTypes: true })
+    .filter((d) => d.isDirectory() && /^[a-z]+$/.test(d.name) && fs.existsSync(path.join(templatesRoot(), d.name, "SOUL.md")))
+    .map((d) => d.name);
+  return [DEFAULT_TEMPLATE, ...names.filter((n) => n !== DEFAULT_TEMPLATE).sort()];
+}
+
+/** Turn a display name ("Retell Bot") into a bot id ("retell-bot"). */
+export const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
 
 /** Directory of a bot. The id is validated here, so no caller can path-traverse out of the bots folder. */
 export function botDir(id: string): string {
@@ -23,12 +36,15 @@ export function botDir(id: string): string {
 
 export const botExists = (id: string) => isBotId(id) && fs.existsSync(botDir(id));
 
-/** Seed any missing brain file of an existing bot from templates/default. */
-function seed(id: string) {
+/** Seed any missing brain file of an existing bot: SOUL.md from the chosen template, the rest from templates/default. */
+function seed(id: string, template = DEFAULT_TEMPLATE) {
+  if (!listTemplates().includes(template)) throw new Error(`Unknown template "${template}"`);
   fs.mkdirSync(botDir(id), { recursive: true });
   for (const f of BRAIN_FILES) {
     const dest = path.join(botDir(id), f);
-    if (!fs.existsSync(dest)) fs.copyFileSync(path.join(templateDir(), f), dest);
+    if (fs.existsSync(dest)) continue;
+    const own = path.join(templatesRoot(), template, f);
+    fs.copyFileSync(fs.existsSync(own) ? own : path.join(templatesRoot(), DEFAULT_TEMPLATE, f), dest);
   }
 }
 
@@ -39,9 +55,9 @@ export function listBots(): string[] {
   return [DEFAULT_BOT, ...ids.filter((i) => i !== DEFAULT_BOT).sort()];
 }
 
-export function createBot(id: string) {
+export function createBot(id: string, template = DEFAULT_TEMPLATE) {
   if (botExists(id)) throw new Error(`Bot "${id}" already exists`);
-  seed(id);
+  seed(id, template);
   fs.mkdirSync(path.join(botDir(id), "workspace"), { recursive: true });
   watchDir(id); // function declarations hoist, so this works before the definition below
 }

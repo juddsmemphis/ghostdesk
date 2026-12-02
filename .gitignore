@@ -29,3 +29,6 @@ AGENTS.md
 Thumbs.db
 .vscode/
 .idea/
+
+# design tool working files
+.taste-skill/

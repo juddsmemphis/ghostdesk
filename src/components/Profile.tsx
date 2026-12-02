@@ -1,0 +1,193 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Brain } from "./Brain";
+import { Ghost, botName } from "./Ghost";
+import { ago } from "./Rail";
+
+const TABS = ["Activity", "Library", "Brain"] as const;
+type Tab = (typeof TABS)[number];
+
+type RoutineInfo = { errors: string[]; routines: { name: string; cron: string; paused: boolean; last: { at: number; ok: boolean; error?: string } | null }[] };
+type FileEntry = { path: string; size: number; mtime: number };
+type ComputerState = "off" | "starting" | "awake" | "building" | "nodocker";
+
+const KINDS = { All: () => true, Pages: (p: string) => /\.(md|txt|html|pdf|docx?)$/i.test(p), Media: (p: string) => /\.(png|jpe?g|gif|webp|svg|mp4|mp3)$/i.test(p), Files: (p: string) => /\.(csv|xlsx?|json|zip|py|js|ts)$/i.test(p) } as const;
+
+const size = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+
+type Props = { bot: string; computer: ComputerState; screenOpen: boolean; onToggleScreen: () => void; onClose?: () => void };
+
+/** The right panel: who this bot is, what it is doing, what it has made, and its brain files. */
+export function Profile({ bot, computer, screenOpen, onToggleScreen, onClose }: Props) {
+  const [tab, setTab] = useState<Tab>("Activity");
+  const awake = computer === "awake";
+  const status = computer === "awake" ? "Awake · computer running" : computer === "starting" ? "Waking up…" : computer === "building" ? "Building its computer…" : "Resting";
+
+  return (
+    <aside className="flex h-full min-h-0 flex-col border-l border-rule">
+      <div className="flex h-16 items-center px-5">
+        {onClose && (
+          <button onClick={onClose} className="btn-ghost -ml-2" aria-label="Close profile">
+            Close
+          </button>
+        )}
+      </div>
+      <div className="flex flex-col items-center px-5 pb-5">
+        <Ghost id={bot} size={72} awake={awake} />
+        <h2 className="mt-3 text-[20px] font-semibold">{botName(bot)}</h2>
+        <p className="mt-0.5 text-[13px] text-muted">
+          {awake && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-accent align-middle" />}
+          {status}
+        </p>
+      </div>
+
+      <div className="flex gap-1 px-5" role="tablist">
+        {TABS.map((t) => (
+          <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)} className={`tab ${t === tab ? "text-ink" : "text-faint hover:text-muted"}`}>
+            {t}
+          </button>
+        ))}
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {tab === "Activity" && <Activity bot={bot} computer={computer} screenOpen={screenOpen} onToggleScreen={onToggleScreen} onBrain={() => setTab("Brain")} />}
+        {tab === "Library" && <Library bot={bot} />}
+        {tab === "Brain" && (
+          <div className="flex h-full min-h-0 flex-col">
+            <Brain bot={bot} />
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot: string; computer: ComputerState; screenOpen: boolean; onToggleScreen: () => void; onBrain: () => void }) {
+  const [info, setInfo] = useState<RoutineInfo | null>(null);
+  const load = useCallback(async () => setInfo(await (await fetch(`/api/routines?bot=${bot}`)).json()), [bot]);
+  useEffect(() => {
+    load();
+    const es = new EventSource(`/api/brain/events?bot=${bot}`);
+    es.addEventListener("change", (e) => (e as MessageEvent).data === "ROUTINES.md" && load());
+    return () => es.close();
+  }, [bot, load]);
+
+  const toggle = async (name: string, paused: boolean) => {
+    const res = await fetch(`/api/routines?bot=${bot}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, paused }) });
+    if (res.ok) setInfo(await res.json());
+  };
+
+  const screenLabel = computer === "nodocker" ? "Docker is off" : computer === "awake" ? (screenOpen ? "Back to chat" : "Open screen") : screenOpen ? "Back to chat" : "Wake up";
+
+  return (
+    <div className="space-y-5 px-5 py-4">
+      <section>
+        <h3 className="section-label">Routines</h3>
+        <div className="card">
+          {!info ? (
+            <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
+          ) : info.routines.length === 0 ? (
+            <div className="px-4 py-4">
+              <p className="text-[14px]">No routines yet.</p>
+              <p className="mt-1 text-[13px] text-muted">A routine is a task on a schedule. Add one under Brain, in ROUTINES.md.</p>
+              <button onClick={onBrain} className="btn-ghost mt-3 -ml-3">
+                Open Brain
+              </button>
+            </div>
+          ) : (
+            info.routines.map((r) => (
+              <div key={r.name} className="flex items-center gap-3 px-4 py-3 not-last:border-b not-last:border-rule">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14px] font-medium">{r.name}</p>
+                  <p className="text-[12px] text-faint">
+                    {r.paused ? "Paused" : r.cron}
+                    {r.last && ` · ${r.last.ok ? "ran" : "failed"} ${ago(r.last.at)}`}
+                  </p>
+                </div>
+                <button
+                  role="switch"
+                  aria-checked={!r.paused}
+                  aria-label={`${r.name} ${r.paused ? "paused" : "on"}`}
+                  onClick={() => toggle(r.name, !r.paused)}
+                  className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${r.paused ? "bg-control" : "bg-ink"}`}
+                >
+                  <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-[left] ${r.paused ? "left-0.5 bg-ground" : "left-4.5 bg-ground"}`} />
+                </button>
+              </div>
+            ))
+          )}
+          {info?.errors.map((e) => (
+            <p key={e} className="px-4 py-2 text-[12px] text-negative">
+              {e}
+            </p>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h3 className="section-label">Computer</h3>
+        <div className="card flex items-center gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-medium">Linux desktop</p>
+            <p className="text-[12px] text-faint">
+              {computer === "awake" ? "Awake, with a browser you can take over" : computer === "nodocker" ? "Start Docker Desktop to use it" : computer === "building" ? "Building the image (first time only)" : computer === "starting" ? "Starting…" : "Resting until you need it"}
+            </p>
+          </div>
+          <button onClick={onToggleScreen} disabled={computer === "nodocker"} className="btn-secondary shrink-0">
+            {screenLabel}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Library({ bot }: { bot: string }) {
+  const [files, setFiles] = useState<FileEntry[] | null>(null);
+  const [kind, setKind] = useState<keyof typeof KINDS>("All");
+  useEffect(() => {
+    const load = async () => setFiles((await (await fetch(`/api/files?bot=${bot}`)).json()).files);
+    load();
+    const t = setInterval(load, 6000);
+    return () => clearInterval(t);
+  }, [bot]);
+  const shown = (files ?? []).filter((f) => KINDS[kind](f.path));
+
+  return (
+    <div className="px-5 py-4">
+      <div className="flex gap-1">
+        {(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((k) => (
+          <button key={k} onClick={() => setKind(k)} className={`chip ${k === kind ? "bg-raised text-ink" : "text-faint hover:text-muted"}`}>
+            {k}
+          </button>
+        ))}
+      </div>
+      <div className="card mt-3">
+        {files === null ? (
+          <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
+        ) : shown.length === 0 ? (
+          <div className="px-4 py-4">
+            <p className="text-[14px]">Nothing here yet.</p>
+            <p className="mt-1 text-[13px] text-muted">Files the bot saves in its workspace, and files you attach in the chat, show up here.</p>
+          </div>
+        ) : (
+          shown.map((f) => (
+            <a
+              key={f.path}
+              href={`/api/files?bot=${bot}&path=${encodeURIComponent(f.path)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-3 px-4 py-2.5 not-last:border-b not-last:border-rule hover:bg-raised/60"
+            >
+              <span className="min-w-0 flex-1 truncate text-[14px]">{f.path}</span>
+              <span className="shrink-0 text-[12px] text-faint">
+                {size(f.size)} · {ago(f.mtime)}
+              </span>
+            </a>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

@@ -25,7 +25,7 @@ export function syncBot(bot: string) {
   const timezone = process.env.ROUTINES_TIMEZONE || undefined;
   s.tasks.set(
     bot,
-    routines.map((r) => cron.schedule(r.cron, () => void runRoutine(bot, r), { timezone, name: `${bot}:${r.name}` })),
+    routines.filter((r) => !r.paused).map((r) => cron.schedule(r.cron, () => void runRoutine(bot, r), { timezone, name: `${bot}:${r.name}` })),
   );
 }
 
@@ -45,7 +45,7 @@ export function routineStatus(bot: string) {
   const { routines, errors } = parseRoutines(readBrain(bot, "ROUTINES.md"));
   return {
     errors,
-    routines: routines.map((r) => ({ name: r.name, cron: r.cron, last: state().last.get(`${bot}:${r.name}`) ?? null })),
+    routines: routines.map((r) => ({ name: r.name, cron: r.cron, paused: !!r.paused, last: state().last.get(`${bot}:${r.name}`) ?? null })),
   };
 }
 
