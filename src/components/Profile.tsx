@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Brain } from "./Brain";
 import { Ghost, botName } from "./Ghost";
 import { ago } from "./Rail";
+import { RoutineForm } from "./RoutineForm";
 
 const TABS = ["Activity", "Library", "Brain"] as const;
 type Tab = (typeof TABS)[number];
 
-type RoutineInfo = { errors: string[]; routines: { name: string; cron: string; paused: boolean; last: { at: number; ok: boolean; error?: string } | null }[] };
+type RoutineInfo = { errors: string[]; routines: { name: string; cron: string; when: string; paused: boolean; last: { at: number; ok: boolean; error?: string } | null }[] };
 type FileEntry = { path: string; size: number; mtime: number };
 type ComputerState = "off" | "starting" | "awake" | "building" | "nodocker";
 
@@ -73,8 +74,19 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
     return () => es.close();
   }, [bot, load]);
 
+  const [adding, setAdding] = useState(false);
+  const [models, setModels] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => {
+    if (adding && models.length === 0) fetch("/api/models").then((r) => r.json()).then((d) => setModels(d.models));
+  }, [adding, models.length]);
+
   const toggle = async (name: string, paused: boolean) => {
     const res = await fetch(`/api/routines?bot=${bot}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, paused }) });
+    if (res.ok) setInfo(await res.json());
+  };
+  const remove = async (name: string) => {
+    if (!confirm(`Remove the routine "${name}"?`)) return;
+    const res = await fetch(`/api/routines?bot=${bot}&name=${encodeURIComponent(name)}`, { method: "DELETE" });
     if (res.ok) setInfo(await res.json());
   };
 
@@ -87,24 +99,24 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
         <div className="card">
           {!info ? (
             <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
-          ) : info.routines.length === 0 ? (
+          ) : info.routines.length === 0 && !adding ? (
             <div className="px-4 py-4">
               <p className="text-[14px]">No routines yet.</p>
-              <p className="mt-1 text-[13px] text-muted">A routine is a task on a schedule. Add one under Brain, in ROUTINES.md.</p>
-              <button onClick={onBrain} className="btn-ghost mt-3 -ml-3">
-                Open Brain
-              </button>
+              <p className="mt-1 text-[13px] text-muted">A routine is a task this bot does on a schedule, like a morning summary or a daily check on a site.</p>
             </div>
           ) : (
             info.routines.map((r) => (
-              <div key={r.name} className="flex items-center gap-3 px-4 py-3 not-last:border-b not-last:border-rule">
+              <div key={r.name} className="group flex items-center gap-3 px-4 py-3 not-last:border-b not-last:border-rule">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-medium">{r.name}</p>
-                  <p className="text-[12px] text-faint">
-                    {r.paused ? "Paused" : r.cron}
+                  <p className="truncate text-[12px] text-faint">
+                    {r.paused ? "Paused" : r.when}
                     {r.last && ` · ${r.last.ok ? "ran" : "failed"} ${ago(r.last.at)}`}
                   </p>
                 </div>
+                <button onClick={() => remove(r.name)} className="shrink-0 text-[12px] text-faint hover:text-negative" aria-label={`Remove ${r.name}`}>
+                  Remove
+                </button>
                 <button
                   role="switch"
                   aria-checked={!r.paused}
@@ -122,6 +134,22 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
               {e}
             </p>
           ))}
+          {adding ? (
+            <div className="border-t border-rule">
+              <RoutineForm bot={bot} models={models} onSaved={() => (setAdding(false), load())} onCancel={() => setAdding(false)} />
+            </div>
+          ) : (
+            info && (
+              <div className="flex items-center gap-3 border-t border-rule px-4 py-2">
+                <button onClick={() => setAdding(true)} className="btn-ghost -ml-3 h-8 text-[13px]">
+                  Add a routine
+                </button>
+                <button onClick={onBrain} className="ml-auto text-[12px] text-faint hover:text-muted">
+                  Edit the file
+                </button>
+              </div>
+            )
+          )}
         </div>
       </section>
 

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { ask, lastReply } from "./ask";
 import { createBot, listTemplates, readBrain, slugify } from "./brain";
 import { loadChat } from "./db";
-import { parseRoutines, setRoutinePaused } from "./routines";
+import { addRoutine, describeCron, parseRoutines, removeRoutine, setRoutinePaused } from "./routines";
 import { botSummaries } from "./summary";
 import { textModel } from "./test-mock";
 
@@ -34,6 +34,26 @@ test("a routine can be paused and resumed by rewriting only its own section", ()
   const resumed = setRoutinePaused(paused, "Morning", false)!;
   assert.equal(resumed, md);
   assert.equal(setRoutinePaused(md, "Nope", true), null);
+});
+
+test("the routine form adds and removes sections, and schedules read as words", () => {
+  const md = "# Routines\n\nIntro.\n";
+  const added = addRoutine(md, { name: "  Morning   summary ", cron: "0 8 * * 1-5", prompt: "Summarize.\n\nThen list priorities.", model: "ollama:llama3.2" });
+  assert.equal(added, "# Routines\n\nIntro.\n\n## Morning summary\n- Cron: 0 8 * * 1-5\n- Do: Summarize.\n  Then list priorities.\n- Model: ollama:llama3.2\n");
+  const parsed = parseRoutines(added).routines[0];
+  assert.equal(parsed.prompt, "Summarize.\nThen list priorities.");
+  assert.equal(parsed.model, "ollama:llama3.2");
+  assert.throws(() => addRoutine(added, { name: "Morning summary", cron: "0 9 * * *", prompt: "x" }), /already a routine/);
+  assert.throws(() => addRoutine(md, { name: "x", cron: "nope", prompt: "x" }), /not a valid schedule/);
+  assert.throws(() => addRoutine(md, { name: "x", cron: "0 8 * * *", prompt: "  " }), /what the routine should do/);
+  assert.equal(removeRoutine(added, "Morning summary"), md);
+  assert.equal(removeRoutine(md, "Nope"), null);
+
+  assert.equal(describeCron("0 8 * * 1-5"), "Weekdays at 08:00");
+  assert.equal(describeCron("30 17 * * *"), "Every day at 17:30");
+  assert.equal(describeCron("0 9 * * 1"), "Every Monday at 09:00");
+  assert.equal(describeCron("0 * * * *"), "Every hour");
+  assert.equal(describeCron("*/30 9-17 * * 1-5"), "*/30 9-17 * * 1-5");
 });
 
 test("bots are made from a name and a personality template", () => {

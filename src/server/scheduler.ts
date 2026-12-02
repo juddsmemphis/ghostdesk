@@ -4,7 +4,7 @@ import { botExists, listBots, readBrain, watchBrain } from "./brain";
 import { getSetting, mergeChat } from "./db";
 import { listModels, resolveModel } from "./models";
 import { drain, startRun } from "./runner";
-import { parseRoutines, type Routine } from "./routines";
+import { describeCron, parseRoutines, type Routine } from "./routines";
 
 type Run = { at: number; ok: boolean; error?: string };
 type State = { tasks: Map<string, ScheduledTask[]>; running: Set<string>; last: Map<string, Run>; started: boolean };
@@ -45,7 +45,7 @@ export function routineStatus(bot: string) {
   const { routines, errors } = parseRoutines(readBrain(bot, "ROUTINES.md"));
   return {
     errors,
-    routines: routines.map((r) => ({ name: r.name, cron: r.cron, paused: !!r.paused, last: state().last.get(`${bot}:${r.name}`) ?? null })),
+    routines: routines.map((r) => ({ name: r.name, cron: r.cron, when: describeCron(r.cron), paused: !!r.paused, last: state().last.get(`${bot}:${r.name}`) ?? null })),
   };
 }
 
