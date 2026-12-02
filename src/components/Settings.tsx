@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useEscape } from "./useEscape";
 
-export type SettingsInfo = { openrouter: boolean; openrouterFromEnv: boolean; telegram: boolean };
+export type SettingsInfo = { openrouter: boolean; openrouterFromEnv: boolean; telegram: boolean; digestTime: string; digestFromEnv: boolean };
 
 export const fetchSettings = async (): Promise<SettingsInfo> => (await fetch("/api/settings")).json();
 
@@ -71,6 +71,20 @@ export function SettingsDialog({ onClose, onChanged }: { onClose: () => void; on
     load();
     onChanged();
   };
+  const [sending, setSending] = useState(false);
+  const [digestMsg, setDigestMsg] = useState("");
+  const post = (body: object) => fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const saveDigest = async (digestTime: string) => {
+    const res = await post({ digestTime });
+    setDigestMsg(res.ok ? (digestTime ? `Daily at ${digestTime}.` : "Off.") : (await res.json()).error);
+    load();
+  };
+  const sendNow = async () => {
+    setSending(true);
+    const res = await post({ sendDigest: true });
+    setSending(false);
+    setDigestMsg(res.ok ? "Sent to your Telegram." : (await res.json()).error);
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-4 sm:items-center" onClick={onClose}>
@@ -100,6 +114,30 @@ export function SettingsDialog({ onClose, onChanged }: { onClose: () => void; on
             {!info ? "…" : info.telegram ? "On. Approvals reach your phone, and you can message any bot from Telegram (send /bot to pick one)." : "Off. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env to get approvals on your phone and chat with bots from there."}
           </p>
         </section>
+
+        {info?.telegram && (
+          <section className="mt-5">
+            <h3 className="text-[14px] font-medium">Nightly digest</h3>
+            <p className="mt-0.5 text-[13px] text-muted">One Telegram message a day with what every bot did. {info.digestFromEnv && "Set by DIGEST_TIME in .env."}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input
+                type="time"
+                value={info.digestTime}
+                disabled={info.digestFromEnv}
+                onChange={(e) => saveDigest(e.target.value)}
+                className="field w-auto"
+                aria-label="Digest time"
+              />
+              <button onClick={() => saveDigest(info.digestTime ? "" : "21:00")} disabled={info.digestFromEnv} className="btn-ghost">
+                {info.digestTime ? "Turn off" : "Turn on"}
+              </button>
+              <button onClick={sendNow} disabled={sending} className="btn-secondary ml-auto">
+                {sending ? "Sending…" : "Send now"}
+              </button>
+            </div>
+            {digestMsg && <p className="mt-2 text-[13px] text-muted">{digestMsg}</p>}
+          </section>
+        )}
 
         <div className="mt-6 flex justify-end">
           <button onClick={onClose} className="btn-secondary">

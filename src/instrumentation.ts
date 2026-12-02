@@ -3,4 +3,5 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   (await import("./server/scheduler")).startScheduler();
   (await import("./server/telegram-bridge")).startTelegram();
+  (await import("./server/digest")).syncDigest();
 }

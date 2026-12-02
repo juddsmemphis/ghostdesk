@@ -40,7 +40,9 @@ export function mergeMessages(stored: UIMessage[], incoming: UIMessage[]): UIMes
   const next = new Map(incoming.map((m) => [m.id, m]));
   const out = stored.map((m) => next.get(m.id) ?? m);
   const have = new Set(stored.map((m) => m.id));
-  return out.concat(incoming.filter((m) => !have.has(m.id)));
+  // New messages get a save time (`at`), which the nightly digest uses to find today's activity.
+  const fresh = incoming.filter((m) => !have.has(m.id)).map((m) => ({ ...m, at: (m as { at?: number }).at ?? Date.now() }));
+  return out.concat(fresh);
 }
 
 /** Read-merge-write in one synchronous step (better-sqlite3 is sync), so concurrent runs cannot interleave. */

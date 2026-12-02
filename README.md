@@ -21,6 +21,7 @@ It is an open source alternative to hosted agent products: your files, your mode
 - **Library and attachments.** Files a bot saves in its workspace, and files you attach in the chat, are listed in its profile.
 - **Approval gate.** Tools marked as needing approval pause and show an **Approve / Reject** card in the chat. Shell commands that are not clearly read-only, and browser clicks or form submits, always ask first.
 - **Telegram (optional).** Approval cards reach your phone with Approve / Reject buttons, and you can chat with any bot from Telegram (`/bot <id>` to switch).
+- **Nightly digest.** With Telegram on, one message a day (21:00 by default, set in Settings) says what every bot did: messages, commands, pages, notes, anything waiting for your approval, and which routines ran. Built from the chat records, no model call.
 - **Any model.** OpenRouter or local Ollama, picked from a dropdown in the chat header.
 - **No database to set up.** Chat history is a local SQLite file.
 
@@ -114,6 +115,7 @@ Copy `.env.example` to `.env`. Everything is optional.
 | `OLLAMA_BASE_URL` | Ollama address (default `http://localhost:11434`) |
 | `TOOL_APPROVAL_SECRET` | Signs approvals; generated and stored in the database if blank |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Enable Telegram approvals and chat (set both) |
+| `DIGEST_TIME` | Nightly digest time (`21:00`), or empty to turn it off. Overrides the Settings dialog |
 | `VAULT_SECRET` | Key for the encrypted Vault. Optional, but without it a random secret is kept in the local database next to the data, which is weaker |
 | `ROUTINES_TIMEZONE` | Time zone for cron schedules (default: the machine's) |
 | `BOTS_DIR`, `DATABASE_PATH` | Move the bots folder (default `./bots`) or the SQLite file (default `./data/ghostdesk.db`) |
