@@ -129,9 +129,24 @@ function watchDir(bot: string) {
   }).unref(); // a watcher alone must not keep the process (or a test run) alive
 }
 
-/** Subscribe to on-disk changes of any bot's brain files. Returns an unsubscribe function. */
-export function watchBrain(cb: (bot: string, f: BrainFile) => void): () => void {
+/** TEAM.md lives in the bots root, not in a bot folder; its changes are reported with bot "*" (everyone). */
+function watchTeam() {
+  const watched = (g.__brainWatched ??= new Set());
+  const dir = botsRoot();
+  if (watched.has(dir)) return;
+  watched.add(dir);
+  let timer: NodeJS.Timeout | undefined;
+  fs.watch(dir, (_evt, name) => {
+    if (name !== TEAM_FILE) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => bus().emit("change", "*", TEAM_FILE), 60);
+  }).unref();
+}
+
+/** Subscribe to on-disk changes of any bot's brain files (and the shared TEAM.md, as bot "*"). Returns an unsubscribe function. */
+export function watchBrain(cb: (bot: string, f: BrainFile | typeof TEAM_FILE) => void): () => void {
   for (const id of listBots()) watchDir(id);
+  watchTeam();
   bus().on("change", cb);
   return () => bus().off("change", cb);
 }

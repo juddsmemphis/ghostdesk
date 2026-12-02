@@ -74,15 +74,29 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
   const busy = status === "submitted" || status === "streaming";
   const waiting = messages.at(-1)?.parts.some((p) => (p as unknown as ToolPart).state === "approval-requested");
   const canSend = !!model && !waiting;
-  const send = (raw: string) => {
+  const [notice, setNotice] = useState("");
+  const send = async (raw: string) => {
     if (!raw.trim() || busy || !canSend) return;
     // `@scout @ledger text` goes to those bots; their replies show in their own chats (and light up the rail).
     const { targets, text } = mentions(raw, bots);
-    for (const other of targets.filter((t) => t !== bot)) {
-      fetch(`/api/ask?bot=${other}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-    }
-    if (targets.length === 0 || targets.includes(bot)) sendMessage({ text });
+    const others = targets.filter((t) => t !== bot);
+    if (others.length && !text) return setNotice("Add a message after the @name.");
     setInput("");
+    setNotice("");
+    if (targets.length === 0 || targets.includes(bot)) sendMessage({ text });
+    if (others.length === 0) return;
+    const names = others.map(botName).join(", ");
+    setNotice(`Sent to ${names}. Waiting for a reply…`);
+    const failures = (
+      await Promise.all(
+        others.map(async (o) => {
+          const res = await fetch(`/api/ask?bot=${o}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }).catch(() => null);
+          if (res?.ok) return null;
+          return `${botName(o)}: ${res ? ((await res.json()) as { error?: string }).error ?? res.status : "no response"}`;
+        }),
+      )
+    ).filter(Boolean);
+    setNotice(failures.length ? failures.join(" · ") : `${names} replied. Open their chat to read it.`);
   };
 
   const attach = async (f: File) => {
@@ -185,6 +199,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
           send(input);
         }}
       >
+        {notice && <p className="mx-auto max-w-3xl px-4 pb-1.5 text-[12px] text-faint">{notice}</p>}
         <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-full bg-surface py-1.5 pl-2 pr-1.5 focus-within:ring-2 focus-within:ring-control">
           <input ref={file} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && attach(e.target.files[0])} />
           <button type="button" onClick={() => file.current?.click()} disabled={attaching || !canSend} className="btn-ghost h-9 w-9 px-0 text-[20px] leading-none" aria-label="Attach a file" title="Put a file in the bot's workspace">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useEscape } from "./useEscape";
 
 export type SettingsInfo = { openrouter: boolean; openrouterFromEnv: boolean; telegram: boolean };
 
@@ -61,6 +62,7 @@ export function SetupCard({ onDone }: { onDone: () => void }) {
 }
 
 export function SettingsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+  useEscape(onClose);
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const load = () => fetchSettings().then(setInfo);
   useEffect(() => void load(), []);

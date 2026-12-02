@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Ghost } from "./Ghost";
+import { useEscape } from "./useEscape";
 
 const KINDS: Record<string, { title: string; blurb: string }> = {
   default: { title: "Assistant", blurb: "A plain, direct helper. Good first bot." },
@@ -13,6 +14,7 @@ type Props = { templates: string[]; onCreate: (name: string, template: string) =
 
 /** The create-a-bot sheet: a name and a personality. The id is made from the name on the server. */
 export function NewBot({ templates, onCreate, onClose }: Props) {
+  useEscape(onClose);
   const [name, setName] = useState("");
   const [kind, setKind] = useState("default");
   const [err, setErr] = useState("");

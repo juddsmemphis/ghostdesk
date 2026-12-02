@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { PublicEntry } from "@/server/vault";
+import { useEscape } from "./useEscape";
 
 const LOGIN = [
   { key: "username", label: "Username or email", type: "text" },
@@ -16,6 +17,7 @@ const CONTACT = [
 
 /** Logins and contact details the bots can fill into their browsers by name. Values are typed once and never shown again. */
 export function VaultDialog({ onClose }: { onClose: () => void }) {
+  useEscape(onClose);
   const [entries, setEntries] = useState<PublicEntry[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<"login" | "contact">("login");

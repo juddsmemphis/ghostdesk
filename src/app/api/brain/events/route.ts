@@ -15,7 +15,7 @@ export function GET(req: Request) {
   const stream = new ReadableStream({
     start(ctrl) {
       const send = (s: string) => ctrl.enqueue(enc.encode(s));
-      const off = watchBrain((b, f) => b === bot && send(`event: change\ndata: ${f}\n\n`));
+      const off = watchBrain((b, f) => (b === bot || b === "*") && send(`event: change\ndata: ${f}\n\n`));
       const beat = setInterval(() => send(": ping\n\n"), 25_000);
       req.signal.addEventListener("abort", () => (off(), clearInterval(beat), ctrl.close()));
       send(": ok\n\n");
