@@ -69,7 +69,7 @@ npm run dev
 
 On Windows you can instead right-click `start-ghostdesk.ps1` and choose **Run with PowerShell** (or run `powershell -ExecutionPolicy Bypass -File .\start-ghostdesk.ps1`): it checks Docker, builds once, starts the production server and opens the browser.
 
-Open <http://localhost:3000>, pick a model in the header and say hello. To give the bot a computer, open the **Computer** tab and press **Start Computer**. The first start builds the image (about 700 MB, several minutes); later starts take seconds.
+Open <http://localhost:3000>, pick a model in the header and say hello. To keep GhostDesk in your taskbar as its own window, use your browser's **Install app** option on that page (the icon at the right end of the address bar in Chrome and Edge). To give the bot a computer, open the **Computer** tab and press **Start Computer**. The first start builds the image (about 700 MB, several minutes); later starts take seconds.
 
 ## Using it
 

@@ -4,7 +4,11 @@ import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-inter", display: "swap" });
 
-export const metadata: Metadata = { title: "GhostDesk", description: "Self-hosted AI teammates with their own computers" };
+export const metadata: Metadata = {
+  title: "GhostDesk",
+  description: "Self-hosted AI teammates with their own computers",
+  appleWebApp: { capable: true, title: "GhostDesk", statusBarStyle: "black-translucent" },
+};
 export const viewport: Viewport = { themeColor: "#0c0d0f" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
