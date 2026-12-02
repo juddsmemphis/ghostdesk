@@ -24,6 +24,23 @@ It is an open source alternative to hosted agent products: your files, your mode
 - **Any model.** OpenRouter or local Ollama, picked from a dropdown in the chat header.
 - **No database to set up.** Chat history is a local SQLite file.
 
+## Why GhostDesk instead of a hosted agent
+
+Hosted agent products such as Grok Bot do a lot. Here is what GhostDesk does differently, and where it does not try to compete.
+
+1. **It runs on your machine.** Files, browser sessions, memory, chat history and the Vault stay on your disk. The only thing that leaves is the model call, to a provider you chose. Hosted agents run on their servers and keep your data there.
+2. **It costs nothing to run.** Free and open source. You pay only for model usage, pay-as-you-go through OpenRouter, or nothing at all with local Ollama models. Hosted agents are a monthly subscription.
+3. **Any model, your pick.** Per bot and per routine: a cheap model for a nightly check, a strong one for research, a local one for anything private. Hosted agents pick for you.
+4. **Each bot has its own computer.** Its own Linux container, browser profile and files. Hosted agents typically run all your bots on one shared machine.
+5. **The brain is plain files.** Who a bot is, what it remembers, what it does on a schedule and what the team shares are Markdown files. Edit them anywhere, back them up, put them in git.
+6. **Approvals are rules, not a guess.** A read-only command runs; anything that changes something asks you, in the chat or on your phone. The rules are in this repository for anyone to read.
+7. **Snapshot and rewind the whole computer.** Save a bot's machine in a known-good state and roll back when something goes wrong.
+8. **Bots work as a team, with you in the loop.** They ask each other for help and share notes, and every bot-to-bot conversation starts with a human.
+9. **The Vault never puts a secret in the conversation.** A bot fills a login by name, only on that login's own site, after you approve, and the approval card lists every step.
+10. **You can read every line.** MIT licensed. Audit it, change it, host it anywhere, and it keeps working whatever a vendor decides.
+
+Where a hosted agent is ahead today: phone calls included in the subscription, native mobile apps with sync, zero setup, and password-manager or hardware-key integration. GhostDesk needs Node and Docker, and its phone story is the responsive web app plus Telegram.
+
 ## Setup in 3 steps
 
 You need [Node.js 22+](https://nodejs.org/). [Docker](https://www.docker.com/products/docker-desktop/) is only needed for the bot computers (chat, memory, routines and Telegram work without it).
