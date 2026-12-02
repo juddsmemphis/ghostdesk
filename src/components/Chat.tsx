@@ -8,10 +8,11 @@ import { Ghost, botName } from "./Ghost";
 import { SetupCard } from "./Settings";
 import { ToolCard, type ToolPart } from "./ToolCard";
 import type { ComputerState } from "./Workspace";
+import { mentions } from "@/server/mentions";
 
 type Model = { id: string; label: string };
 
-type Props = { bot: string; computer: ComputerState; onBack: () => void; onProfile: () => void };
+type Props = { bot: string; bots: string[]; computer: ComputerState; onBack: () => void; onProfile: () => void };
 
 const STARTERS = [
   { label: "Remember something", text: "Remember that I prefer short answers." },
@@ -19,7 +20,7 @@ const STARTERS = [
   { label: "Set up a routine", text: "Add a routine to your ROUTINES.md that runs every weekday at 8:00 and lists what is in /workspace. Show me the section you will add first." },
 ];
 
-export function Chat({ bot, computer, onBack, onProfile }: Props) {
+export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
   const [models, setModels] = useState<Model[] | null>(null);
   const [model, setModel] = useState("");
   const modelRef = useRef(model);
@@ -73,9 +74,14 @@ export function Chat({ bot, computer, onBack, onProfile }: Props) {
   const busy = status === "submitted" || status === "streaming";
   const waiting = messages.at(-1)?.parts.some((p) => (p as unknown as ToolPart).state === "approval-requested");
   const canSend = !!model && !waiting;
-  const send = (text: string) => {
-    if (!text.trim() || busy || !canSend) return;
-    sendMessage({ text });
+  const send = (raw: string) => {
+    if (!raw.trim() || busy || !canSend) return;
+    // `@scout @ledger text` goes to those bots; their replies show in their own chats (and light up the rail).
+    const { targets, text } = mentions(raw, bots);
+    for (const other of targets.filter((t) => t !== bot)) {
+      fetch(`/api/ask?bot=${other}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+    }
+    if (targets.length === 0 || targets.includes(bot)) sendMessage({ text });
     setInput("");
   };
 
@@ -187,7 +193,7 @@ export function Chat({ bot, computer, onBack, onProfile }: Props) {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={waiting ? "Waiting for your decision above…" : !model ? "Add a model to start" : `Message ${botName(bot)}`}
+            placeholder={waiting ? "Waiting for your decision above…" : !model ? "Add a model to start" : bots.length > 1 ? `Message ${botName(bot)}, or @name another bot` : `Message ${botName(bot)}`}
             disabled={!canSend}
             className="h-9 flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint disabled:opacity-60"
           />

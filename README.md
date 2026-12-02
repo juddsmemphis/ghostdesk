@@ -15,9 +15,11 @@ It is an open source alternative to hosted agent products: your files, your mode
 - **Snapshot and rewind.** Save the computer's state (installed packages, browser profile) and restore it later.
 - **Markdown brain.** `SOUL.md` (personality and rules), `MEMORY.md` (persistent notes) and `ROUTINES.md` (scheduled tasks) are ordinary files. Edit them in the web UI or in any editor; changes apply to the very next message and show up live in the UI.
 - **Cron routines.** Describe a task and a cron schedule in `ROUTINES.md`; the bot runs it in the background and posts the result into its chat.
-- **Multiple bots.** Create as many bots as you like from the header. Each has its own files, chat, routines and container.
+- **Multiple bots.** Create as many bots as you like, each with a personality template, its own files, chat, routines and container.
+- **Bots talk to each other.** A bot can hand a question to another bot with `ask_bot` and get the answer back; you can send one message to several bots with `@name` in the composer. Every bot reads the shared `TEAM.md`, and the `share` tool writes to it.
+- **Library and attachments.** Files a bot saves in its workspace, and files you attach in the chat, are listed in its profile.
 - **Approval gate.** Tools marked as needing approval pause and show an **Approve / Reject** card in the chat. Shell commands that are not clearly read-only, and browser clicks or form submits, always ask first.
-- **Telegram approvals (optional).** The same cards are sent to your phone with Approve / Reject buttons, so a routine can wait for you while you are away from the desk.
+- **Telegram (optional).** Approval cards reach your phone with Approve / Reject buttons, and you can chat with any bot from Telegram (`/bot <id>` to switch).
 - **Any model.** OpenRouter or local Ollama, picked from a dropdown in the chat header.
 - **No database to set up.** Chat history is a local SQLite file.
 

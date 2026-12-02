@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { appendMemory } from "./brain";
+import { ask } from "./ask";
+import { appendMemory, appendTeam, botExists, listBots } from "./brain";
 import { exec } from "./computer";
 
 type Gate<I> = boolean | ((input: I) => boolean);
@@ -40,8 +41,11 @@ const browseInput = z.object({
 /** Opening a page and typing into fields is free; clicking, pressing keys or submitting can post a form, so those ask. */
 export const browseNeedsApproval = (i: z.infer<typeof browseInput>) => !!i.actions?.some((a) => a.type !== "fill");
 
+/** A bot may ask another bot, which may ask a third; after that the chain stops so two bots cannot loop forever. */
+export const MAX_ASK_DEPTH = 2;
+
 /** Tools are built per bot, so memory and the container always belong to the bot that is running. */
-export const makeTools = (bot: string) => ({
+export const makeTools = (bot: string, askDepth = 0) => ({
   get_time: define("get_time", {
     description: "Get the current date and time on this machine.",
     inputSchema: z.object({}),
@@ -54,6 +58,15 @@ export const makeTools = (bot: string) => ({
     execute: async ({ note }) => {
       appendMemory(bot, note);
       return "Saved to MEMORY.md";
+    },
+  }),
+  share: define("share", {
+    description: "Save a note to TEAM.md, the notes file every bot on this desk reads. Use it for facts other bots need.",
+    inputSchema: z.object({ note: z.string().min(1).max(500) }),
+    requiresApproval: true,
+    execute: async ({ note }) => {
+      appendTeam(bot, note);
+      return "Saved to TEAM.md";
     },
   }),
   run_bash: define("run_bash", {
@@ -74,6 +87,17 @@ export const makeTools = (bot: string) => ({
       const { code, output } = await exec(bot, ["node", "/opt/ghostdesk/browse.js", JSON.stringify(input)], 90_000);
       return code === 0 ? output : `Browser error: ${output}`;
     },
+  }),
+  ...(askDepth < MAX_ASK_DEPTH && {
+    ask_bot: define("ask_bot", {
+      description: `Send a message to another bot on this desk and wait for its reply. The other bot sees it in its own chat and answers with its own memory and tools. Bots: ${listBots().join(", ")}.`,
+      inputSchema: z.object({ bot: z.string().describe("the other bot's id"), message: z.string().min(1).max(4000) }),
+      execute: async ({ bot: target, message }) => {
+        if (target === bot) return "That is you. Ask a different bot.";
+        if (!botExists(target)) return `No bot "${target}". Bots: ${listBots().join(", ")}`;
+        return ask(target, `From ${bot}: ${message}`, undefined, askDepth + 1);
+      },
+    }),
   }),
 });
 

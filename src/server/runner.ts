@@ -19,8 +19,8 @@ export function approvalSecret(): string {
  * One model run for a bot: streams UI chunks, and when it ends merges the result into the saved chat and
  * forwards any pending approval cards to Telegram. Used by the chat route, routines and Telegram approvals.
  */
-export async function startRun(bot: string, messages: UIMessage[], model: LanguageModel) {
-  const tools = makeTools(bot);
+export async function startRun(bot: string, messages: UIMessage[], model: LanguageModel, askDepth = 0) {
+  const tools = makeTools(bot, askDepth);
   const result = streamText({
     model,
     instructions: systemPrompt(bot),

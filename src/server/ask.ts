@@ -20,12 +20,12 @@ export function lastReply(bot: string): string {
  * Send one message to a bot from outside the browser (Telegram, another bot) and wait for the reply.
  * It is stored in the bot's chat like any other message, with the full history as context.
  */
-export async function ask(bot: string, text: string, model?: LanguageModel): Promise<string> {
+export async function ask(bot: string, text: string, model?: LanguageModel, askDepth = 0): Promise<string> {
   requireBot(bot);
   const user: UIMessage = { id: generateId(), role: "user", parts: [{ type: "text", text }] };
   mergeChat(bot, [user]);
   const modelId = model ? "" : (getSetting(`model:${bot}`) ?? (await listModels())[0]?.id);
   if (!model && !modelId) throw new Error("No model available: add an OpenRouter key in GhostDesk or start Ollama");
-  await drain(await startRun(bot, loadChat(bot).messages, model ?? resolveModel(modelId!)));
+  await drain(await startRun(bot, loadChat(bot).messages, model ?? resolveModel(modelId!), askDepth));
   return lastReply(bot);
 }

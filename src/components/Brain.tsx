@@ -2,8 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const FILES = ["SOUL.md", "MEMORY.md", "ROUTINES.md"];
-const WHAT: Record<string, string> = { "SOUL.md": "Who this bot is and its rules.", "MEMORY.md": "What it remembers between chats.", "ROUTINES.md": "What it does on a schedule." };
+const FILES = ["SOUL.md", "MEMORY.md", "ROUTINES.md", "TEAM.md"];
+const WHAT: Record<string, string> = {
+  "SOUL.md": "Who this bot is and its rules.",
+  "MEMORY.md": "What it remembers between chats.",
+  "ROUTINES.md": "What it does on a schedule.",
+  "TEAM.md": "Notes every bot on this desk reads. Shared.",
+};
 
 /** The three brain files, editable in place. Edits on disk show up live. */
 export function Brain({ bot }: { bot: string }) {

@@ -124,6 +124,7 @@ export function Workspace() {
           <Chat
             key={`chat-${bot}-${settingsVersion}`}
             bot={bot}
+            bots={bots.map((b) => b.id)}
             computer={cstate}
             onBack={() => setRegion("rail")}
             onProfile={() => setProfileOpen(true)}

@@ -33,6 +33,8 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
     }
     case "remember":
       return { verb: "Remember", detail: String(i.note ?? "") };
+    case "share":
+      return { verb: "Share with every bot", detail: String(i.note ?? "") };
     case "get_time":
       return { verb: "Check the time" };
     case "ask_bot":

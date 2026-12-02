@@ -87,8 +87,27 @@ export function appendMemory(bot: string, note: string) {
   writeBrain(bot, "MEMORY.md", `${cur}${cur.endsWith("\n") ? "" : "\n"}- ${date}: ${note.replace(/\s+/g, " ").trim()}\n`);
 }
 
-/** The bot's system prompt is rebuilt from disk on every message, so disk edits apply immediately. */
-export const systemPrompt = (bot: string) => BRAIN_FILES.map((f) => readBrain(bot, f).trim()).join("\n\n---\n\n");
+export const TEAM_FILE = "TEAM.md";
+const teamPath = () => path.join(botsRoot(), TEAM_FILE);
+
+/** Notes every bot reads, kept at bots/TEAM.md. Empty until someone shares something. */
+export const readTeam = () => (fs.existsSync(teamPath()) ? fs.readFileSync(teamPath(), "utf8") : "");
+export function writeTeam(text: string) {
+  fs.mkdirSync(botsRoot(), { recursive: true });
+  fs.writeFileSync(teamPath(), text);
+}
+export function appendTeam(bot: string, note: string) {
+  const cur = readTeam();
+  const date = new Date().toISOString().slice(0, 10);
+  writeTeam(`${cur}${cur && !cur.endsWith("\n") ? "\n" : ""}- ${date} ${bot}: ${note.replace(/\s+/g, " ").trim()}\n`);
+}
+
+/** The bot's system prompt is rebuilt from disk on every message, so disk edits apply immediately. Team notes come last. */
+export function systemPrompt(bot: string) {
+  const own = BRAIN_FILES.map((f) => readBrain(bot, f).trim()).join("\n\n---\n\n");
+  const team = readTeam().trim();
+  return team ? `${own}\n\n---\n\n# Team notes (shared by every bot on this desk)\n\n${team}` : own;
+}
 
 // One watcher per bot folder, all feeding one bus (kept on globalThis so dev hot-reload doesn't leak watchers).
 const g = globalThis as unknown as { __brainBus?: EventEmitter; __brainWatched?: Set<string> };
