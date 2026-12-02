@@ -10,7 +10,7 @@ function hash(s: string) {
 
 export const ghostColour = (id: string) => (id === "default" ? COLOURS[0] : COLOURS[hash(id) % COLOURS.length]);
 
-/** Display name from an id: "retell-bot" becomes "Retell Bot". */
+/** Display name from an id: "research-bot" becomes "Research Bot". */
 export const botName = (id: string) => id.split(/[-_]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 
 export function Ghost({ id, size = 36, awake = true, className = "" }: { id: string; size?: number; awake?: boolean; className?: string }) {

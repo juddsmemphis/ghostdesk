@@ -127,7 +127,6 @@ export function Workspace() {
             computer={cstate}
             onBack={() => setRegion("rail")}
             onProfile={() => setProfileOpen(true)}
-            onSettings={() => setSettings(true)}
           />
         )}
       </div>

@@ -50,15 +50,19 @@ export function parseRoutines(md: string): ParsedRoutines {
 
 /**
  * Rewrite ROUTINES.md so the named section has (paused) or lacks (resumed) a `- Paused: yes` line, leaving every
- * other line untouched. Headings inside code fences are skipped. Returns null when no such section exists.
+ * other line untouched. Headings inside code fences or HTML comments are skipped. Returns null when no such section exists.
  */
 export function setRoutinePaused(md: string, name: string, paused: boolean): string | null {
   const lines = md.split("\n");
   const fenced: boolean[] = [];
   let inFence = false;
+  let inComment = false;
   for (const l of lines) {
     if (/^\s*```/.test(l)) inFence = !inFence;
-    fenced.push(inFence);
+    const opens = /<!--/.test(l);
+    fenced.push(inFence || inComment || opens);
+    if (opens && !/-->/.test(l)) inComment = true;
+    else if (/-->/.test(l)) inComment = false;
   }
   const isHead = (i: number) => !fenced[i] && /^##\s+/.test(lines[i]);
   const start = lines.findIndex((l, i) => isHead(i) && l.replace(/^##\s+/, "").trim() === name);

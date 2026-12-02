@@ -11,7 +11,7 @@ import type { ComputerState } from "./Workspace";
 
 type Model = { id: string; label: string };
 
-type Props = { bot: string; computer: ComputerState; onBack: () => void; onProfile: () => void; onSettings: () => void };
+type Props = { bot: string; computer: ComputerState; onBack: () => void; onProfile: () => void };
 
 const STARTERS = [
   { label: "Remember something", text: "Remember that I prefer short answers." },
@@ -19,7 +19,7 @@ const STARTERS = [
   { label: "Set up a routine", text: "Add a routine to your ROUTINES.md that runs every weekday at 8:00 and lists what is in /workspace. Show me the section you will add first." },
 ];
 
-export function Chat({ bot, computer, onBack, onProfile, onSettings }: Props) {
+export function Chat({ bot, computer, onBack, onProfile }: Props) {
   const [models, setModels] = useState<Model[] | null>(null);
   const [model, setModel] = useState("");
   const modelRef = useRef(model);
@@ -130,7 +130,7 @@ export function Chat({ bot, computer, onBack, onProfile, onSettings }: Props) {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6">
         <div className="mx-auto max-w-3xl space-y-5">
-          {models && models.length === 0 && <SetupCard onDone={() => (loadModels(), onSettings)} />}
+          {models && models.length === 0 && <SetupCard onDone={() => loadModels()} />}
           {messages.length === 0 && models && models.length > 0 && (
             <div className="py-10 text-center">
               <Ghost id={bot} size={64} awake={computer === "awake"} className="mx-auto" />

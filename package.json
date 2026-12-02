@@ -4,9 +4,9 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -H 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test src/server/gate.test.ts src/server/slice3.test.ts src/server/telegram.test.ts src/server/phase1.test.ts"
   },

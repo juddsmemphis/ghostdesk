@@ -7,18 +7,24 @@ import { botOf, fail } from "@/server/http";
 export const dynamic = "force-dynamic";
 
 const workspace = (bot: string) => path.join(botDir(bot), "workspace");
+// Anything that could carry script (html, svg) is served as plain text: a bot or a page could plant a file here.
 const TYPES: Record<string, string> = {
   ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8", ".json": "application/json",
-  ".html": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
-  ".pdf": "application/pdf", ".svg": "image/svg+xml", ".mp4": "video/mp4", ".mp3": "audio/mpeg",
+  ".html": "text/plain; charset=utf-8", ".svg": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+  ".gif": "image/gif", ".webp": "image/webp", ".pdf": "application/pdf", ".mp4": "video/mp4", ".mp3": "audio/mpeg",
 };
+const SAFE_HEADERS = { "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" };
 
-/** A path inside the workspace, or throws. Resolved against the real folder so `..` and absolute paths cannot escape. */
-function inside(bot: string, p: string) {
-  const root = workspace(bot);
+/**
+ * A path inside the workspace, or throws. Resolved against the real folder so `..`, absolute paths and symlinks
+ * (which the bot can create in its bind-mounted workspace) cannot reach outside it.
+ */
+function inside(bot: string, p: string, mustExist: boolean) {
+  const root = fs.realpathSync(workspace(bot));
   const full = path.resolve(root, p);
-  if (full !== root && !full.startsWith(root + path.sep)) throw new Error("Not found");
-  return full;
+  const real = mustExist ? fs.realpathSync(full) : path.join(fs.realpathSync(path.dirname(full)), path.basename(full));
+  if (real !== root && !real.startsWith(root + path.sep)) throw new Error("Not found");
+  return real;
 }
 
 type Entry = { path: string; size: number; mtime: number };
@@ -46,14 +52,15 @@ export async function GET(req: Request) {
       walk(workspace(bot), workspace(bot), 3, files);
       return Response.json({ files: files.sort((a, b) => b.mtime - a.mtime).slice(0, 200) });
     }
-    const full = inside(bot, p);
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return new Response("Not found", { status: 404 });
+    if (!fs.existsSync(workspace(bot))) return new Response("Not found", { status: 404 });
+    const full = inside(bot, p, true);
+    if (!fs.statSync(full).isFile()) return new Response("Not found", { status: 404 });
     const type = TYPES[path.extname(full).toLowerCase()] ?? "application/octet-stream";
     return new Response(Readable.toWeb(fs.createReadStream(full)) as ReadableStream, {
-      headers: { "Content-Type": type, "Content-Disposition": `inline; filename="${path.basename(full).replace(/"/g, "")}"` },
+      headers: { ...SAFE_HEADERS, "Content-Type": type, "Content-Disposition": `inline; filename="${path.basename(full).replace(/"/g, "")}"` },
     });
   } catch (e) {
-    return fail(e);
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? new Response("Not found", { status: 404 }) : fail(e);
   }
 }
 
@@ -65,7 +72,7 @@ export async function POST(req: Request) {
     if (!(file instanceof File)) throw new Error("No file");
     const name = path.basename(file.name).replace(/[^\w.\- ]+/g, "_") || "upload";
     fs.mkdirSync(workspace(bot), { recursive: true });
-    fs.writeFileSync(inside(bot, name), Buffer.from(await file.arrayBuffer()));
+    fs.writeFileSync(inside(bot, name, false), Buffer.from(await file.arrayBuffer()));
     return Response.json({ path: name });
   } catch (e) {
     return fail(e);

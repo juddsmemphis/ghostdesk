@@ -37,7 +37,7 @@ test("a routine can be paused and resumed by rewriting only its own section", ()
 });
 
 test("bots are made from a name and a personality template", () => {
-  assert.equal(slugify("  Retell Bot! "), "retell-bot");
+  assert.equal(slugify("  Research Bot! "), "research-bot");
   assert.ok(listTemplates().includes("researcher"));
   createBot("scout", "researcher");
   assert.match(readBrain("scout", "SOUL.md"), /researcher/);

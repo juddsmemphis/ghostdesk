@@ -25,7 +25,7 @@ export function listTemplates(): string[] {
   return [DEFAULT_TEMPLATE, ...names.filter((n) => n !== DEFAULT_TEMPLATE).sort()];
 }
 
-/** Turn a display name ("Retell Bot") into a bot id ("retell-bot"). */
+/** Turn a display name ("Research Bot") into a bot id ("research-bot"). */
 export const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
 
 /** Directory of a bot. The id is validated here, so no caller can path-traverse out of the bots folder. */
