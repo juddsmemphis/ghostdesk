@@ -12,8 +12,8 @@ out/
 next-env.d.ts
 
 # local data: your bots, chats and databases (templates/ holds the shipped defaults)
-bots/
-data/
+/bots/
+/data/
 *.db
 *.db-journal
 *.db-wal
