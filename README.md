@@ -8,6 +8,18 @@ GhostDesk runs persistent bots on your machine. Each bot has its personality and
 
 It is an open source alternative to hosted agent products: your files, your models, your keys. Nothing leaves your machine except calls to the model provider you choose.
 
+## See it work
+
+Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds each):
+
+1. [First run](docs/videos/01-first-run.mp4): paste a key, and the ghost is listening.
+2. [Chat and approval](docs/videos/02-chat-approval.mp4): it asks before it changes anything.
+3. [A second bot, and bots talking](docs/videos/03-new-bot-team.mp4): create Scout, then `@default` from Scout's chat.
+4. [Routines](docs/videos/04-routines.mp4): a task on a schedule, no cron to learn.
+5. [The Vault](docs/videos/05-vault.mp4): a login the bot can use but never see.
+6. [Library](docs/videos/06-library.mp4): drop in a file, find everything the bot makes.
+7. [Its own computer](docs/videos/07-computer.mp4): wake it, watch it, take control.
+
 ## Features
 
 - **Isolated bot computers.** Every bot gets its own Docker container: Ubuntu 24.04 with Python, Node.js and Chromium, running a full desktop. The bot's shell and browser tools run inside it, with only `bots/<id>/workspace/` shared with your disk.
