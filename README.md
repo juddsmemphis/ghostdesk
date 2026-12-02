@@ -2,6 +2,8 @@
 
 **A self-hosted AI teammate that has its own computer.**
 
+![GhostDesk: chat on the left, the bot's live Linux desktop with Chrome on the right](docs/screenshot.png)
+
 GhostDesk runs persistent bots on your machine. Each bot has its personality and memory in plain Markdown files, its own isolated Linux desktop with a real browser, and a rule that it asks you before it does anything risky. You can watch its screen live, take over the mouse to log in by hand, and rewind the whole computer if something goes wrong.
 
 It is an open source alternative to hosted agent products: your files, your models, your keys. Nothing leaves your machine except calls to the model provider you choose.
