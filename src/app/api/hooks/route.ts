@@ -12,13 +12,13 @@ export function GET(req: Request) {
   }
 }
 
-/** `{ name, prompt }`: creates a trigger and returns it once with its `url` path (the only time the secret is shown). */
+/** `{ name, prompt }`: creates a trigger and returns its address and key once (the only time the key is shown). */
 export async function POST(req: Request) {
   try {
     const bot = botOf(req);
     const { name, prompt } = (await req.json()) as { name?: unknown; prompt?: unknown };
     const hook = addHook(bot, name, prompt);
-    return Response.json({ id: hook.id, url: `/api/hooks/${hook.id}?key=${hook.secret}`, hooks: listHooks(bot) });
+    return Response.json({ id: hook.id, path: `/api/hooks/${hook.id}`, key: hook.secret, hooks: listHooks(bot) });
   } catch (e) {
     return fail(e);
   }

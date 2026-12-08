@@ -182,7 +182,7 @@ function Triggers({ bot }: { bot: string }) {
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [err, setErr] = useState("");
-  const [created, setCreated] = useState<{ name: string; url: string } | null>(null);
+  const [created, setCreated] = useState<{ name: string; url: string; key: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const load = useCallback(async () => setHooks((await (await fetch(`/api/hooks?bot=${bot}`)).json()).hooks), [bot]);
   useEffect(() => void load(), [load]);
@@ -193,7 +193,7 @@ function Triggers({ bot }: { bot: string }) {
     const body = await res.json();
     if (!res.ok) return setErr(body.error);
     setHooks(body.hooks);
-    setCreated({ name, url: `${location.origin}${body.url}` });
+    setCreated({ name, url: `${location.origin}${body.path}`, key: body.key });
     setAdding(false);
     setName("");
     setPrompt("");
@@ -207,7 +207,7 @@ function Triggers({ bot }: { bot: string }) {
   };
   const copy = async () => {
     if (!created) return;
-    await navigator.clipboard.writeText(created.url).catch(() => {});
+    await navigator.clipboard.writeText(`${created.url}?key=${created.key}`).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -221,7 +221,7 @@ function Triggers({ bot }: { bot: string }) {
         ) : hooks.length === 0 && !adding && !created ? (
           <div className="px-4 py-4">
             <p className="text-[14px]">No triggers yet.</p>
-            <p className="mt-1 text-[13px] text-muted">A trigger is a web address. Anything posted to it (a form, a payment, a new email via Zapier or a script) wakes this bot with your instructions.</p>
+            <p className="mt-1 text-[13px] text-muted">A trigger is a web address. Anything posted to it (a form service, a payment, a new email via Zapier or a script) wakes this bot with your instructions.</p>
           </div>
         ) : (
           hooks.map((h) => (
@@ -238,12 +238,14 @@ function Triggers({ bot }: { bot: string }) {
         )}
         {created && (
           <div className="border-t border-rule px-4 py-3">
-            <p className="text-[13px]">Post events for “{created.name}” to this address. It is shown once; copy it now.</p>
+            <p className="text-[13px]">Post events for “{created.name}” to this address with the key in an X-Hook-Key header. The key is shown once; copy it now.</p>
+            <code className="mt-2 block truncate rounded-xl bg-ground px-3 py-2 font-mono text-[12px] text-muted">{created.url}</code>
+            <code className="mt-1 block truncate rounded-xl bg-ground px-3 py-2 font-mono text-[12px] text-muted">{created.key}</code>
             <div className="mt-2 flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded-xl bg-ground px-3 py-2 font-mono text-[12px] text-muted">{created.url}</code>
               <button onClick={copy} className="btn-secondary h-8 shrink-0">
-                {copied ? "Copied" : "Copy"}
+                {copied ? "Copied" : "Copy address with key"}
               </button>
+              <span className="text-[12px] text-faint">for services that can only take a URL</span>
             </div>
             <button onClick={() => setCreated(null)} className="mt-2 text-[12px] text-faint hover:text-muted">
               Done
