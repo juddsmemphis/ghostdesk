@@ -33,6 +33,7 @@ Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds
 - **Library and attachments.** Files a bot saves in its workspace, and files you attach in the chat, are listed in its profile.
 - **Approval gate.** Tools marked as needing approval pause and show an **Approve / Reject** card in the chat. Shell commands that are not clearly read-only, and browser clicks or form submits, always ask first.
 - **Telegram (optional).** Approval cards reach your phone with Approve / Reject buttons, and you can chat with any bot from Telegram (`/bot <id>` to switch).
+- **Triggers.** Each bot can have webhook addresses (Activity tab). Anything posted to one, a form, a payment, a GitHub event, a new email via Zapier or a script, wakes the bot with the instructions you wrote for that trigger. See [Triggers](#triggers).
 - **Nightly digest.** With Telegram on, one message a day (21:00 by default, set in Settings) says what every bot did: messages, commands, pages, notes, anything waiting for your approval, and which routines ran. Built from the chat records, no model call.
 - **Any model.** OpenRouter or local Ollama, picked from a dropdown in the chat header.
 - **No database to set up.** Chat history is a local SQLite file.
@@ -115,6 +116,32 @@ Each `##` section with a `- Cron:` (5 fields) and a `- Do:` prompt is a routine:
 3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` and restart.
 
 GhostDesk long-polls Telegram, so no public URL is needed. Only your own private chat can answer; anyone else gets "Not allowed". The tool name and its input (for example the shell command) are sent to Telegram. After you answer from your phone, the bot continues using the model you last used in the web UI.
+
+## Triggers
+
+A trigger is a web address that belongs to one bot. Create one in the bot's Activity tab, give it a name and tell the bot what to do when it fires, and copy the address (the secret in it is shown once). Then post events to it:
+
+```bash
+curl -X POST "http://localhost:3000/api/hooks/<id>?key=<secret>" -H "Content-Type: application/json" -d '{"name":"Ana","message":"Do you ship to Spain?"}'
+```
+
+The bot receives your instructions plus the event, pretty-printed, and handles it like any message: the same approval cards, the same Telegram buttons, the same chat. The address answers at once; the work shows up in the chat.
+
+- **From your own machine or network** (scripts, Home Assistant, a cron job, another app on the box): it just works.
+- **From the internet** (Zapier, IFTTT, Make, GitHub, Stripe, Google Apps Script): GhostDesk only listens on your own machine, on purpose. Give those services a tunnel address instead, for example `cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`, and post to `https://<your-tunnel>/api/hooks/<id>?key=<secret>`. The secret is the only thing standing between the internet and that bot, so treat the address like a password and remove the trigger if it leaks.
+- **Gmail without any new account:** in Google Apps Script, paste the function below, set `HOOK` to your tunnel address, and add a time-driven trigger every 5 minutes. Each new unread mail reaches your bot as an event and is marked read.
+
+```js
+const HOOK = "https://<your-tunnel>/api/hooks/<id>?key=<secret>";
+function forwardNewMail() {
+  for (const thread of GmailApp.search("is:unread in:inbox newer_than:1d", 0, 10)) {
+    for (const m of thread.getMessages().filter((m) => m.isUnread())) {
+      UrlFetchApp.fetch(HOOK, { method: "post", contentType: "application/json", payload: JSON.stringify({ from: m.getFrom(), subject: m.getSubject(), date: m.getDate(), body: m.getPlainBody().slice(0, 4000) }) });
+      m.markRead();
+    }
+  }
+}
+```
 
 ## Configuration
 

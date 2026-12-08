@@ -153,6 +153,8 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
         </div>
       </section>
 
+      <Triggers bot={bot} />
+
       <section>
         <h3 className="section-label">Computer</h3>
         <div className="card flex items-center gap-3 px-4 py-3">
@@ -168,6 +170,117 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
         </div>
       </section>
     </div>
+  );
+}
+
+type HookInfo = { id: string; name: string; prompt: string; fired: number; lastFired?: number };
+
+/** Inbound webhooks: a URL per trigger; whatever is posted to it becomes an event the bot handles with its instructions. */
+function Triggers({ bot }: { bot: string }) {
+  const [hooks, setHooks] = useState<HookInfo[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [err, setErr] = useState("");
+  const [created, setCreated] = useState<{ name: string; url: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const load = useCallback(async () => setHooks((await (await fetch(`/api/hooks?bot=${bot}`)).json()).hooks), [bot]);
+  useEffect(() => void load(), [load]);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`/api/hooks?bot=${bot}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, prompt }) });
+    const body = await res.json();
+    if (!res.ok) return setErr(body.error);
+    setHooks(body.hooks);
+    setCreated({ name, url: `${location.origin}${body.url}` });
+    setAdding(false);
+    setName("");
+    setPrompt("");
+    setErr("");
+  };
+  const remove = async (id: string, n: string) => {
+    if (!confirm(`Remove the trigger "${n}"? Its URL stops working.`)) return;
+    const res = await fetch(`/api/hooks?bot=${bot}&id=${id}`, { method: "DELETE" });
+    if (res.ok) setHooks((await res.json()).hooks);
+    if (created?.name === n) setCreated(null);
+  };
+  const copy = async () => {
+    if (!created) return;
+    await navigator.clipboard.writeText(created.url).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <section>
+      <h3 className="section-label">Triggers</h3>
+      <div className="card">
+        {hooks === null ? (
+          <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
+        ) : hooks.length === 0 && !adding && !created ? (
+          <div className="px-4 py-4">
+            <p className="text-[14px]">No triggers yet.</p>
+            <p className="mt-1 text-[13px] text-muted">A trigger is a web address. Anything posted to it (a form, a payment, a new email via Zapier or a script) wakes this bot with your instructions.</p>
+          </div>
+        ) : (
+          hooks.map((h) => (
+            <div key={h.id} className="flex items-center gap-3 px-4 py-3 not-last:border-b not-last:border-rule">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-medium">{h.name}</p>
+                <p className="truncate text-[12px] text-faint">{h.fired ? `Fired ${h.fired} ${h.fired === 1 ? "time" : "times"} · last ${ago(h.lastFired!)}` : "Never fired yet"}</p>
+              </div>
+              <button onClick={() => remove(h.id, h.name)} className="shrink-0 text-[12px] text-faint hover:text-negative" aria-label={`Remove ${h.name}`}>
+                Remove
+              </button>
+            </div>
+          ))
+        )}
+        {created && (
+          <div className="border-t border-rule px-4 py-3">
+            <p className="text-[13px]">Post events for “{created.name}” to this address. It is shown once; copy it now.</p>
+            <div className="mt-2 flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-xl bg-ground px-3 py-2 font-mono text-[12px] text-muted">{created.url}</code>
+              <button onClick={copy} className="btn-secondary h-8 shrink-0">
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <button onClick={() => setCreated(null)} className="mt-2 text-[12px] text-faint hover:text-muted">
+              Done
+            </button>
+          </div>
+        )}
+        {adding ? (
+          <form onSubmit={create} className="space-y-3 border-t border-rule px-4 py-4">
+            <label className="block text-[13px] text-muted">
+              Name
+              <input autoFocus value={name} onChange={(e) => (setName(e.target.value), setErr(""))} placeholder="New lead from the website" className="field mt-1" />
+            </label>
+            <label className="block text-[13px] text-muted">
+              What to do when it fires
+              <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} placeholder="Read the lead, draft a short reply, and save it to /workspace/leads.md." className="field mt-1 h-auto resize-none py-2" />
+            </label>
+            {err && <p className="text-[13px] text-negative">{err}</p>}
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => (setAdding(false), setErr(""))} className="btn-ghost">
+                Cancel
+              </button>
+              <button disabled={!name.trim() || !prompt.trim()} className="btn-primary">
+                Create trigger
+              </button>
+            </div>
+          </form>
+        ) : (
+          hooks && (
+            <div className="border-t border-rule px-4 py-2">
+              <button onClick={() => (setAdding(true), setCreated(null))} className="btn-ghost -ml-3 h-8 text-[13px]">
+                Add a trigger
+              </button>
+            </div>
+          )
+        )}
+      </div>
+    </section>
   );
 }
 
