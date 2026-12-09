@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { convertToModelMessages, generateId, isStepCount, streamText, toUIMessageStream, type LanguageModel, type UIMessage } from "ai";
 import { listBots, readProtocol, requireBot, systemPrompt } from "./brain";
 import { getSetting, loadChat, mergeChat, setSetting } from "./db";
-import { defaultModelId, resolveModel } from "./models";
+import { asEffort, defaultModelId, resolveModel } from "./models";
 import { notifyPending } from "./telegram";
 import { makeTools, toolApproval } from "./tools";
 import { knowledgePrompt } from "./knowledge";
@@ -41,6 +41,7 @@ export function instructionsFor(bot: string): string {
  */
 export async function startRun(bot: string, messages: UIMessage[], model: LanguageModel, askDepth = 0, watched = false) {
   const tools = { ...(await mcpTools(bot)), ...makeTools(bot, askDepth, undefined, watched) }; // built-ins win: a server tool may never take a built-in name and its approval rule
+  const effort = asEffort(getSetting(`effort:${bot}`));
   const result = streamText({
     model,
     instructions: instructionsFor(bot),
@@ -49,6 +50,8 @@ export async function startRun(bot: string, messages: UIMessage[], model: Langua
     toolApproval,
     experimental_toolApprovalSecret: approvalSecret(),
     stopWhen: isStepCount(5),
+    // The bot's chosen effort rides along for OpenRouter models (other providers ignore options meant for it).
+    ...(effort ? { providerOptions: { openrouter: { reasoning: { effort } } } } : {}),
   });
   return toUIMessageStream({
     stream: result.stream,

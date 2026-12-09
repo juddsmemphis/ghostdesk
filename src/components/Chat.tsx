@@ -12,7 +12,7 @@ import { ToolCard, type ToolPart } from "./ToolCard";
 import type { ComputerState } from "./Workspace";
 import { mentions } from "@/server/mentions";
 
-type Model = { id: string; label: string; name: string; tier: "free" | "paid" | "local" };
+type Model = { id: string; label: string; name: string; tier: "free" | "paid" | "local"; effort: boolean };
 const TIERS = [
   { tier: "free", title: "Free (default)" },
   { tier: "paid", title: "Smarter, paid (uses your OpenRouter credit)" },
@@ -31,15 +31,18 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
   const [models, setModels] = useState<Model[] | null>(null);
   const [apps, setApps] = useState<string[]>([]);
   const [model, setModel] = useState("");
+  const [effort, setEffort] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem("ghostdesk.effort") ?? ""));
   const modelRef = useRef(model);
   modelRef.current = model;
+  const effortRef = useRef(effort);
+  effortRef.current = effort;
   const [input, setInput] = useState("");
   const [attaching, setAttaching] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
 
   const { messages, setMessages, sendMessage, addToolApprovalResponse, status, error, stop } = useChat({
-    transport: new DefaultChatTransport({ api: `/api/chat?bot=${bot}`, body: () => ({ model: modelRef.current }) }),
+    transport: new DefaultChatTransport({ api: `/api/chat?bot=${bot}`, body: () => ({ model: modelRef.current, effort: effortRef.current }) }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
 
@@ -155,6 +158,20 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
             );
           })}
         </select>
+        {models?.find((m) => m.id === model)?.effort && (
+          <select
+            value={effort}
+            onChange={(e) => (setEffort(e.target.value), localStorage.setItem("ghostdesk.effort", e.target.value))}
+            className="hidden h-9 rounded-full bg-surface px-3 text-[13px] text-muted outline-none hover:text-ink focus:ring-2 focus:ring-control sm:block"
+            aria-label="Effort"
+            title="How hard it thinks before answering. More effort is slower and uses more credit."
+          >
+            <option value="">Effort: default</option>
+            <option value="low">Effort: low</option>
+            <option value="medium">Effort: medium</option>
+            <option value="high">Effort: high</option>
+          </select>
+        )}
         <button
           onClick={() => fetch(`/api/chat?bot=${bot}`, { method: "DELETE" }).then(() => setMessages([]))}
           className="btn-ghost hidden sm:inline-flex"

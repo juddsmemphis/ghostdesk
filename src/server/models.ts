@@ -3,7 +3,12 @@ import { createOllama } from "ollama-ai-provider-v2";
 import { getSetting } from "./db";
 
 /** `name` is what the menu shows; `tier` groups it (free, paid, or running on this computer); `label` keeps the technical form. */
-export type ModelOption = { id: string; label: string; name: string; tier: "free" | "paid" | "local" };
+export type ModelOption = { id: string; label: string; name: string; tier: "free" | "paid" | "local"; effort: boolean };
+
+/** How hard a model thinks before it answers. "" means the provider's own default. */
+export const EFFORTS = ["low", "medium", "high"] as const;
+export type Effort = (typeof EFFORTS)[number];
+export const asEffort = (v: unknown): Effort | "" => (EFFORTS as readonly string[]).includes(v as string) ? (v as Effort) : "";
 
 /** "nvidia/nemotron-3-ultra-550b-a55b:free" becomes "Nemotron 3 Ultra"; "anthropic/claude-sonnet-4.5" becomes "Claude Sonnet 4.5". */
 export function friendlyModelName(raw: string): string {
@@ -43,7 +48,7 @@ const PAID_SUGGESTIONS = ["openrouter/auto", "anthropic/claude-sonnet-4.5", "ope
 /** Embedding models for meaning-based search over Knowledge, free first; a near-free paid one if neither is offered. */
 const EMBED_PREFERENCE = ["nvidia/nemotron-3.5-embed-8b:free", "nvidia/nemotron-3.5-embed-1b:free", "amazon/titan-embed-text-v2"];
 
-type Catalog = { at: number; ids: Set<string> | null };
+type Catalog = { at: number; ids: Set<string> | null; reasoning: Set<string> };
 const g = globalThis as unknown as { __orCatalog?: Record<string, Catalog> };
 
 /** The ids OpenRouter offers right now (cached for an hour; a failed fetch is remembered for five minutes); null when unknown. */
@@ -53,14 +58,16 @@ async function catalog(url: string): Promise<Set<string> | null> {
   if (c && Date.now() - c.at < (c.ids ? 3_600_000 : 300_000)) return c.ids;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
-    const { data } = (await res.json()) as { data: { id: string }[] };
-    all[url] = { at: Date.now(), ids: new Set(data.map((m) => m.id)) };
+    const { data } = (await res.json()) as { data: { id: string; supported_parameters?: string[] }[] };
+    all[url] = { at: Date.now(), ids: new Set(data.map((m) => m.id)), reasoning: new Set(data.filter((m) => m.supported_parameters?.includes("reasoning")).map((m) => m.id)) };
   } catch {
-    all[url] = { at: Date.now(), ids: null };
+    all[url] = { at: Date.now(), ids: null, reasoning: new Set() };
   }
   return all[url].ids;
 }
 export const openrouterCatalog = () => catalog("https://openrouter.ai/api/v1/models");
+/** The OpenRouter models that take a reasoning effort (empty when the catalog is unreachable: then the control is simply not offered). */
+const reasoningModels = async () => (await openrouterCatalog(), g.__orCatalog?.["https://openrouter.ai/api/v1/models"]?.reasoning ?? new Set<string>());
 const embeddingCatalog = () => catalog("https://openrouter.ai/api/v1/embeddings/models");
 
 const firstOffered = async (prefs: string[], fallback: string, ids: Set<string> | null) => prefs.find((id) => !ids || ids.has(id)) ?? fallback;
@@ -98,15 +105,16 @@ export async function defaultModelId(): Promise<string> {
 export async function listModels(): Promise<ModelOption[]> {
   const out: ModelOption[] = [];
   if (openrouterKey()) {
+    const reasoning = await reasoningModels();
     const free = (await bestFreeModel()).replace(/^openrouter:/, "");
     const chosen = process.env.OPENROUTER_MODELS?.split(",").map((s) => s.trim()).filter(Boolean) ?? PAID_SUGGESTIONS;
-    out.push({ id: `openrouter:${free}`, label: `OpenRouter · ${free} (free, default)`, name: friendlyModelName(free), tier: "free" });
-    for (const m of chosen) if (m !== free) out.push({ id: `openrouter:${m}`, label: `OpenRouter · ${m}`, name: friendlyModelName(m), tier: m.endsWith(":free") || m === "openrouter/free" ? "free" : "paid" });
+    out.push({ id: `openrouter:${free}`, label: `OpenRouter · ${free} (free, default)`, name: friendlyModelName(free), tier: "free", effort: reasoning.has(free) });
+    for (const m of chosen) if (m !== free) out.push({ id: `openrouter:${m}`, label: `OpenRouter · ${m}`, name: friendlyModelName(m), tier: m.endsWith(":free") || m === "openrouter/free" ? "free" : "paid", effort: reasoning.has(m) });
   }
   try {
     const res = await fetch(`${ollamaUrl()}/api/tags`, { signal: AbortSignal.timeout(1500) });
     const { models } = (await res.json()) as { models: { name: string }[] };
-    for (const m of models) out.push({ id: `ollama:${m.name}`, label: `Ollama · ${m.name}`, name: friendlyModelName(m.name), tier: "local" });
+    for (const m of models) out.push({ id: `ollama:${m.name}`, label: `Ollama · ${m.name}`, name: friendlyModelName(m.name), tier: "local", effort: false });
   } catch {
     // Ollama not running: just no local models in the list.
   }
