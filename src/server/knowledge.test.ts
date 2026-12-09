@@ -4,9 +4,37 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { strToU8, zipSync } from "fflate";
-import { createBot } from "./brain";
+import { appendMemory, createBot, readBrain, writeBrain } from "./brain";
 import { MockEmbeddingModelV4 } from "ai/test";
-import { addKnowledge, addKnowledgeUrl, backfillEmbeddings, chunk, embedOverride, extractText, kbDir, knowledgePrompt, listKnowledge, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
+import { addKnowledge, addKnowledgeUrl, archiveMemory, backfillEmbeddings, chunk, embedOverride, extractText, kbDir, knowledgePrompt, listKnowledge, MEMORY_NOTE, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
+
+test("a long MEMORY.md moves its oldest notes into Knowledge word for word, and keeps the newest", async () => {
+  createBot("elder");
+  writeBrain("elder", "MEMORY.md", "# Memory\n\nMy own paragraph, which stays.\n\n");
+  assert.equal(await archiveMemory("elder"), null); // short: nothing to do
+  for (let i = 1; i <= 150; i++) appendMemory("elder", `note number ${i}: the client prefers ${i % 2 ? "weekly" : "monthly"} billing`);
+  const before = readBrain("elder", "MEMORY.md");
+  assert.ok(before.length > 6000);
+  const name = await archiveMemory("elder");
+  assert.match(name!, /^memory-archive-\d{4}-\d{2}\.md$/);
+  const after = readBrain("elder", "MEMORY.md");
+  assert.ok(after.length <= 3000 + MEMORY_NOTE.length + 2, `still ${after.length} chars`);
+  assert.match(after, /My own paragraph, which stays\./);
+  assert.ok(after.includes(MEMORY_NOTE));
+  assert.ok(after.includes("note number 150:"));
+  assert.ok(!after.includes("note number 1:"));
+  const archive = fs.readFileSync(path.join(kbDir("elder"), name!), "utf8");
+  assert.ok(archive.includes("note number 1: the client prefers weekly billing"));
+  assert.ok(!archive.includes("note number 150:"));
+  const hits = await searchKnowledge("elder", "note number 7");
+  assert.ok(hits.some((h) => h.name === name && h.text.includes("note number 7: the client prefers weekly billing")));
+  // a second round appends to the same month's archive and does not repeat the pointer line
+  for (let i = 151; i <= 260; i++) appendMemory("elder", `note number ${i}: still true`);
+  assert.equal(await archiveMemory("elder"), name);
+  const archive2 = fs.readFileSync(path.join(kbDir("elder"), name!), "utf8");
+  assert.ok(archive2.includes("note number 1:") && archive2.includes("note number 150:"));
+  assert.equal(readBrain("elder", "MEMORY.md").split(MEMORY_NOTE).length, 2);
+});
 
 test("web pages on the machine itself or its network cannot be kept, not even through a redirect", async () => {
   createBot("fetcher");

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ask } from "./ask";
 import { appendMemory, appendTeam, botExists, listBots } from "./brain";
 import { exec } from "./computer";
-import { addKnowledgeFromWorkspace, addKnowledgeUrl, READ_MAX, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
+import { addKnowledgeFromWorkspace, addKnowledgeUrl, archiveMemory, READ_MAX, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
 import { resolveVaultRefs, scrubValues, usesVault } from "./vault";
 import { webRead, webSearch } from "./web";
 
@@ -66,7 +66,8 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
     requiresApproval: true,
     execute: async ({ note }) => {
       appendMemory(bot, note);
-      return "Saved to MEMORY.md";
+      const archived = await archiveMemory(bot).catch((e) => (console.error(`[memory] archive: ${(e as Error).message}`), null));
+      return archived ? `Saved to MEMORY.md; its oldest notes moved to Knowledge as ${archived}` : "Saved to MEMORY.md";
     },
   }),
   share: define("share", {

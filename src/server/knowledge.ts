@@ -5,7 +5,7 @@ import path from "node:path";
 import mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
 import { embed, embedMany, type EmbeddingModel } from "ai";
-import { botDir, requireBot } from "./brain";
+import { botDir, readBrain, requireBot, writeBrain } from "./brain";
 import { sqlite } from "./db";
 import { describeMedia, MEDIA_TYPES } from "./media";
 import { embedModelId, resolveEmbedding } from "./models";
@@ -340,6 +340,39 @@ export function readKnowledge(bot: string, name: string, from = 0, to = READ_MAX
 }
 
 /** The index the bot carries in every prompt: what it has, not the contents. */
+const MEMORY_MAX = 6000; // characters of MEMORY.md carried in every prompt before the oldest notes move out
+const MEMORY_KEEP = 3000;
+export const MEMORY_NOTE = "Older notes live in Knowledge as memory-archive-*.md; kb_search finds them word for word.";
+
+/**
+ * MEMORY.md rides along in every prompt, so it cannot grow forever. Past MEMORY_MAX characters the oldest notes
+ * (lines starting "- ") move word for word into Knowledge, as memory-archive-<month>.md, until the file is back under
+ * MEMORY_KEEP. Nothing is summarised; headings and your own prose stay put. Returns the archive's name, or null.
+ */
+export async function archiveMemory(bot: string): Promise<string | null> {
+  const cur = readBrain(bot, "MEMORY.md");
+  if (cur.length <= MEMORY_MAX) return null;
+  const keep: string[] = [];
+  const moved: string[] = [];
+  let size = cur.length;
+  for (const line of cur.split("\n")) {
+    if (size > MEMORY_KEEP && line.startsWith("- ")) (moved.push(line), (size -= line.length + 1));
+    else keep.push(line);
+  }
+  if (moved.length === 0) return null;
+  const month = new Date().toISOString().slice(0, 7);
+  const name = `memory-archive-${month}.md`;
+  const file = path.join(kbDir(bot), name);
+  const prior = fs.existsSync(file) ? fs.readFileSync(file, "utf8").replace(/\n*$/, "\n\n") : `# Memory archive, ${month}\n\nNotes moved here word for word from MEMORY.md when it grew long.\n\n`;
+  await addKnowledge(bot, name, Buffer.from(prior + moved.join("\n\n") + "\n"), true); // a note per paragraph, so passages split between notes
+  if (!keep.includes(MEMORY_NOTE)) {
+    const first = keep.findIndex((l) => l.startsWith("- "));
+    keep.splice(first === -1 ? keep.length : first, 0, MEMORY_NOTE, "");
+  }
+  writeBrain(bot, "MEMORY.md", keep.join("\n"));
+  return name;
+}
+
 export function knowledgePrompt(bot: string): string {
   const items = listKnowledge(bot);
   if (items.length === 0) return "";
