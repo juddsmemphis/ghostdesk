@@ -4,16 +4,19 @@ import path from "node:path";
 import { getSetting, setSetting } from "./db";
 
 /**
- * The Vault: logins and contact details a bot can fill into its browser without the values entering the conversation.
- * Stored next to the database as data/vault.json, encrypted with AES-256-GCM. The key comes from VAULT_SECRET in
- * .env, or a random secret kept in the settings table (weaker: it sits beside the data; set VAULT_SECRET to do better).
+ * The Vault: logins, cards and contact details a bot can fill into its browser without the values entering the
+ * conversation. Stored next to the database as data/vault.json, encrypted with AES-256-GCM. The key comes from
+ * VAULT_SECRET in .env, or a random secret kept in the settings table (weaker: it sits beside the data; set
+ * VAULT_SECRET to do better). The Vault is shared, but each entry lists which bots may use it ("all" or a list):
+ * a bot can only see and fill the entries it has been allowed.
  */
-export type VaultEntry = { id: string; kind: "login" | "contact"; label: string; site?: string; hint?: string; fields: Record<string, string> };
+export type Kind = "login" | "card" | "contact";
+export type VaultEntry = { id: string; kind: Kind; label: string; sites: string[]; hint?: string; bots: string[] | "all"; fields: Record<string, string> };
 /** What the UI and the model see: field names, never values. */
 export type PublicEntry = Omit<VaultEntry, "fields"> & { fields: string[] };
 
-const KINDS = new Set(["login", "contact"]);
-const LIMITS = { label: 80, hint: 200, value: 1000, fields: 10 };
+const KINDS = new Set<string>(["login", "card", "contact"]);
+const LIMITS = { label: 80, hint: 200, value: 1000, fields: 12, sites: 8 };
 const file = () => path.join(path.dirname(path.resolve(process.env.DATABASE_PATH || "data/ghostdesk.db")), "vault.json");
 
 function key() {
@@ -27,7 +30,9 @@ function load(): VaultEntry[] {
   const { iv, tag, data } = JSON.parse(fs.readFileSync(file(), "utf8")) as { iv: string; tag: string; data: string };
   const d = createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64"), { authTagLength: 16 });
   d.setAuthTag(Buffer.from(tag, "base64"));
-  return JSON.parse(Buffer.concat([d.update(Buffer.from(data, "base64")), d.final()]).toString("utf8"));
+  const raw = JSON.parse(Buffer.concat([d.update(Buffer.from(data, "base64")), d.final()]).toString("utf8")) as (Partial<VaultEntry> & { site?: string })[];
+  // Entries saved before sites and bot access existed: one site becomes a list, and they stay usable by every bot until you narrow them.
+  return raw.map((e) => ({ ...e, sites: e.sites ?? (e.site ? [e.site] : []), bots: e.bots ?? "all" }) as VaultEntry);
 }
 
 function save(entries: VaultEntry[]) {
@@ -55,8 +60,8 @@ export function unseal(sealed: string): string {
 }
 
 const publicOf = (e: VaultEntry): PublicEntry => ({ ...e, fields: Object.keys(e.fields) });
-
 export const listVault = (): PublicEntry[] => load().map(publicOf);
+const allowed = (e: VaultEntry, bot: string) => e.bots === "all" || e.bots.includes(bot);
 
 /** "https://GitHub.com/login" becomes "github.com". */
 export function normaliseSite(site: string): string | undefined {
@@ -64,34 +69,74 @@ export function normaliseSite(site: string): string | undefined {
   return s || undefined;
 }
 
-export function addVaultEntry(input: { kind: unknown; label: unknown; site?: unknown; hint?: unknown; fields: unknown }): PublicEntry {
+const luhn = (n: string) => [...n].reverse().reduce((sum, ch, i) => sum + (i % 2 ? ((+ch * 2) % 10) + (+ch >= 5 ? 1 : 0) : +ch), 0) % 10 === 0;
+
+type Input = { kind?: unknown; label?: unknown; site?: unknown; sites?: unknown; hint?: unknown; bots?: unknown; fields?: unknown };
+
+/** Check and tidy one entry's input. Throws a plain sentence the UI can show. */
+function build(input: Input, id: string): VaultEntry {
   const kind = String(input.kind);
-  if (!KINDS.has(kind)) throw new Error("kind must be login or contact");
+  if (!KINDS.has(kind)) throw new Error("kind must be login, card or contact");
   const label = String(input.label ?? "").trim().slice(0, LIMITS.label);
   if (!label) throw new Error("Give the entry a name");
-  const site = normaliseSite(String(input.site ?? ""));
-  if (kind === "login" && !site) throw new Error("A login needs the site it belongs to");
+  const sites = [...new Set((Array.isArray(input.sites) ? input.sites : [input.site]).map((x) => normaliseSite(String(x ?? ""))).filter((x): x is string => !!x))].slice(0, LIMITS.sites);
+  if (kind !== "contact" && sites.length === 0) throw new Error(kind === "card" ? "A card needs the site it may be used on" : "A login needs the site it belongs to");
   const raw = (input.fields ?? {}) as Record<string, unknown>;
   const fields: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
     if (!/^[a-z][a-z0-9_-]{0,31}$/i.test(k) || typeof v !== "string" || !v) continue;
-    if (v.length > LIMITS.value) throw new Error(`"${k}" is too long (${LIMITS.value} characters max)`);
-    if (Object.keys(fields).length >= LIMITS.fields) throw new Error(`At most ${LIMITS.fields} fields`);
+    if (v.length > LIMITS.value) throw new Error('"' + k + '" is too long (' + LIMITS.value + " characters max)");
+    if (Object.keys(fields).length >= LIMITS.fields) throw new Error("At most " + LIMITS.fields + " fields");
     fields[k.toLowerCase()] = v;
   }
   if (Object.keys(fields).length === 0) throw new Error("Fill in at least one field");
-  const entry: VaultEntry = {
-    id: randomUUID().slice(0, 8),
-    kind: kind as VaultEntry["kind"],
-    label,
-    site,
-    hint: String(input.hint ?? "").trim().slice(0, LIMITS.hint) || undefined,
-    fields,
-  };
-  const entries = load();
-  entries.push(entry);
-  save(entries);
+  if (kind === "card") {
+    const n = (fields.number ?? "").replace(/[\s-]/g, "");
+    if (!/^\d{12,19}$/.test(n) || !luhn(n)) throw new Error("That card number does not look right");
+    fields.number = n;
+  }
+  const bots = input.bots === "all" ? "all" : Array.isArray(input.bots) ? [...new Set(input.bots.map(String))] : [];
+  return { id, kind: kind as Kind, label, sites: kind === "contact" ? [] : sites, hint: String(input.hint ?? "").trim().slice(0, LIMITS.hint) || undefined, bots, fields };
+}
+
+/** A new entry. With no "bots" given, no bot may use it until you say so. */
+export function addVaultEntry(input: Input): PublicEntry {
+  const entry = build(input, randomUUID().slice(0, 8));
+  save([...load(), entry]);
   return publicOf(entry);
+}
+
+/** Change an entry. Fields you leave blank keep their saved value (values are never sent back to be edited). */
+export function updateVaultEntry(id: string, patch: Input): PublicEntry {
+  const entries = load();
+  const old = entries.find((e) => e.id === id);
+  if (!old) throw new Error("No such Vault entry");
+  const given = Object.fromEntries(Object.entries((patch.fields ?? {}) as Record<string, unknown>).filter(([, v]) => typeof v === "string" && v));
+  const next = build({ kind: old.kind, label: patch.label ?? old.label, sites: patch.sites ?? old.sites, hint: patch.hint ?? old.hint, bots: patch.bots ?? old.bots, fields: { ...old.fields, ...given } }, id);
+  save(entries.map((e) => (e.id === id ? next : e)));
+  return publicOf(next);
+}
+
+/** Many entries at once (a CSV import). Duplicates (same kind, site and username or card number) and unusable rows are skipped and counted. */
+export function importVaultEntries(rows: Input[], bots: unknown): { added: number; skipped: number } {
+  const entries = load();
+  const key = (e: VaultEntry) => [e.kind, e.sites.join(), e.fields.username ?? e.fields.number ?? ""].join("|");
+  const seen = new Set(entries.map(key));
+  let added = 0;
+  let skipped = 0;
+  for (const r of rows) {
+    try {
+      const e = build({ ...r, bots }, randomUUID().slice(0, 8));
+      if (seen.has(key(e))) throw new Error("duplicate");
+      seen.add(key(e));
+      entries.push(e);
+      added++;
+    } catch {
+      skipped++;
+    }
+  }
+  if (added) save(entries);
+  return { added, skipped };
 }
 
 export function removeVaultEntry(id: string) {
@@ -104,13 +149,13 @@ export const usesVault = (actions?: { value?: string }[]) => !!actions?.some((a)
 export type Resolved<A> = { actions: A[]; values: string[] };
 
 /**
- * Replace `vault:<id>.<field>` values in browse actions with the real values, and attach the entry's site to each
+ * Replace `vault:<id>.<field>` values in browse actions with the real values, and attach the matching site to each
  * one so the browser script can refuse the fill if the page it is on by then belongs to another host (redirects,
  * clicks). Only a `fill` may carry a reference: a `press` would hand the value to a key-name error message.
- * Values are kept out of the conversation, not out of code the bot runs inside its own computer: the resolved
- * command line and the browser profile live there.
+ * A bot can only use entries it has been allowed. Values are kept out of the conversation, not out of code the bot
+ * runs inside its own computer: the resolved command line and the browser profile live there.
  */
-export function resolveVaultRefs<A extends { type?: string; value?: string }>(url: string, actions: A[]): Resolved<A> {
+export function resolveVaultRefs<A extends { type?: string; value?: string }>(bot: string, url: string, actions: A[]): Resolved<A> {
   if (!usesVault(actions)) return { actions, values: [] };
   const host = new URL(url).host.toLowerCase().replace(/^www\./, "");
   const entries = load();
@@ -119,13 +164,14 @@ export function resolveVaultRefs<A extends { type?: string; value?: string }>(ur
     const m = REF.exec(a.value ?? "");
     if (!m) return a;
     if (a.type !== "fill") throw new Error("a Vault value can only be used in a fill action");
-    const e = entries.find((x) => x.id === m[1]);
-    if (!e) throw new Error(`no Vault entry "${m[1]}"`);
-    if (e.site && host !== e.site && !host.endsWith("." + e.site)) throw new Error(`"${e.label}" is for ${e.site}, not ${host}`);
+    const e = entries.find((x) => x.id === m[1] && allowed(x, bot));
+    if (!e) throw new Error('no Vault entry "' + m[1] + '" for this bot');
+    const site = e.sites.find((s) => host === s || host.endsWith("." + s));
+    if (e.sites.length && !site) throw new Error('"' + e.label + '" is for ' + e.sites.join(", ") + ", not " + host);
     const v = e.fields[m[2]];
-    if (v === undefined) throw new Error(`"${e.label}" has no field "${m[2]}"`);
+    if (v === undefined) throw new Error('"' + e.label + '" has no field "' + m[2] + '"');
     values.push(v);
-    return { ...a, value: v, site: e.site };
+    return { ...a, value: v, site };
   });
   return { actions: out, values };
 }
@@ -137,15 +183,15 @@ export function scrubValues(output: string, values: string[]): string {
   return s;
 }
 
-/** Appended to the system prompt so the bot knows what it can fill, by name only. */
-export function vaultPrompt(): string {
+/** Appended to the system prompt so the bot knows what it may fill, by name only. Entries it has not been allowed are not mentioned. */
+export function vaultPrompt(bot: string): string {
   let entries: PublicEntry[];
   try {
-    entries = listVault();
+    entries = load().filter((e) => allowed(e, bot)).map(publicOf);
   } catch {
     return "# Vault\nThe Vault file could not be read (wrong VAULT_SECRET?), so no saved logins are available."; // never take every chat down with it
   }
   if (entries.length === 0) return "";
-  const lines = entries.map((e) => `- ${e.id} (${e.kind}) ${e.label}${e.site ? ` for ${e.site}` : ""}: fields ${e.fields.join(", ")}${e.hint ? `. ${e.hint}` : ""}`);
-  return `# Vault\nSaved logins and contact details. To use one, give browse_web a fill action whose value is vault:<id>.<field>; the real value is typed in for you and never enters this conversation. A login only works on its own site. Every use asks the user first.\n${lines.join("\n")}`;
+  const lines = entries.map((e) => "- " + e.id + " (" + e.kind + ") " + e.label + (e.sites.length ? " for " + e.sites.join(", ") : "") + ": fields " + e.fields.join(", ") + (e.hint ? ". " + e.hint : ""));
+  return "# Vault\nSaved logins, cards and contact details you are allowed to use. To use one, give browse_web a fill action whose value is vault:<id>.<field>; the real value is typed in for you and never enters this conversation. A login or card only works on its own site(s). Every use asks the user first. Use an entry only when the user's task calls for it.\n" + lines.join("\n");
 }

@@ -26,7 +26,7 @@ export function approvalSecret(): string {
  */
 export function instructionsFor(bot: string): string {
   const protocol = getSetting(`protocol:${bot}`) === "off" ? "" : readProtocol().trim();
-  return [protocol, systemPrompt(bot), WEB_RULES, knowledgePrompt(bot), vaultPrompt()].filter(Boolean).join("\n\n---\n\n");
+  return [protocol, systemPrompt(bot), WEB_RULES, knowledgePrompt(bot), vaultPrompt(bot)].filter(Boolean).join("\n\n---\n\n");
 }
 
 /**

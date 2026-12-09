@@ -145,7 +145,7 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
           // The fill-time site check lives in browse.js; a computer built from an older image would skip it, so refuse.
           const probe = await exec(bot, ["grep", "-c", "a.site", "/opt/ghostdesk/browse.js"]);
           if (probe.code !== 0) return "Vault: this bot computer was built from an older image. Put it to sleep and wake it up again to rebuild, then retry.";
-          ({ actions, values } = resolveVaultRefs(input.url, actions)); // real values go to the browser only, never into the model's context
+          ({ actions, values } = resolveVaultRefs(bot, input.url, actions)); // real values go to the browser only, never into the model's context
         }
       } catch (e) {
         return `Vault: ${(e as Error).message}`;

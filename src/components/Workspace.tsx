@@ -139,7 +139,7 @@ export function Workspace() {
       </div>
 
       {newBot && <NewBot templates={templates} onCreate={create} onClose={() => setNewBot(false)} />}
-      {vault && <VaultDialog onClose={() => setVault(false)} />}
+      {vault && <VaultDialog bot={bot} bots={(bots ?? []).map((b) => b.id)} onClose={() => setVault(false)} />}
       {settings && <SettingsDialog onClose={() => setSettings(false)} onChanged={() => setSettingsVersion((v) => v + 1)} />}
     </main>
   );

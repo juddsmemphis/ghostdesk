@@ -8,14 +8,14 @@ import { addVaultEntry, listVault, normaliseSite, removeVaultEntry, resolveVault
 
 test("vault entries are encrypted on disk and listed without their values", () => {
   assert.deepEqual(listVault(), []);
-  assert.equal(vaultPrompt(), "");
-  const e = addVaultEntry({ kind: "login", label: "GitHub", site: "https://www.GitHub.com/login", hint: "use for repos", fields: { username: "ghost", password: "hunter2" } });
-  assert.equal(e.site, "github.com");
+  assert.equal(vaultPrompt("b"), "");
+  const e = addVaultEntry({ kind: "login", label: "GitHub", site: "https://www.GitHub.com/login", hint: "use for repos", bots: "all", fields: { username: "ghost", password: "hunter2" } });
+  assert.deepEqual(e.sites, ["github.com"]);
   assert.deepEqual(e.fields, ["username", "password"]);
   const onDisk = fs.readFileSync(path.join(path.dirname(process.env.DATABASE_PATH!), "vault.json"), "utf8");
   assert.ok(!onDisk.includes("hunter2") && !onDisk.includes("ghost"));
-  assert.match(vaultPrompt(), /GitHub for github.com: fields username, password\. use for repos/);
-  assert.ok(!vaultPrompt().includes("hunter2"));
+  assert.match(vaultPrompt("b"), /GitHub for github.com: fields username, password\. use for repos/);
+  assert.ok(!vaultPrompt("b").includes("hunter2"));
   assert.throws(() => addVaultEntry({ kind: "login", label: "x", site: "x.com", fields: {} }), /at least one field/);
   assert.throws(() => addVaultEntry({ kind: "login", label: "x", fields: { password: "p" } }), /needs the site/);
   assert.throws(() => addVaultEntry({ kind: "contact", label: "x", fields: { note: "a".repeat(1001) } }), /too long/);
@@ -25,15 +25,15 @@ test("vault entries are encrypted on disk and listed without their values", () =
 test("vault references resolve only in fills, carry their site, and the output is scrubbed", () => {
   const id = listVault().find((e) => e.label === "GitHub")!.id;
   const actions = [{ type: "fill", selector: "#u", value: `vault:${id}.username` }, { type: "fill", selector: "#p", value: `vault:${id}.password` }];
-  const r = resolveVaultRefs("https://github.com/login", actions);
+  const r = resolveVaultRefs("b", "https://github.com/login", actions);
   assert.deepEqual(r.actions.map((a) => [a.value, (a as { site?: string }).site]), [["ghost", "github.com"], ["hunter2", "github.com"]]);
   assert.deepEqual(r.values, ["ghost", "hunter2"]);
-  assert.equal(resolveVaultRefs("https://gist.github.com/x", actions).values.length, 2);
-  assert.throws(() => resolveVaultRefs("https://evil.example/login", actions), /is for github.com, not evil.example/);
-  assert.throws(() => resolveVaultRefs("https://github.com/", [{ type: "press", selector: "#p", value: `vault:${id}.password` }]), /only be used in a fill/);
-  assert.throws(() => resolveVaultRefs("https://github.com/", [{ type: "fill", value: `vault:${id}.token` }]), /no field "token"/);
-  assert.throws(() => resolveVaultRefs("https://github.com/", [{ type: "fill", value: "vault:nope.x" }]), /no Vault entry/);
-  assert.equal(resolveVaultRefs("https://github.com/", [{ type: "fill", value: "plain" }]).actions[0].value, "plain");
+  assert.equal(resolveVaultRefs("b", "https://gist.github.com/x", actions).values.length, 2);
+  assert.throws(() => resolveVaultRefs("b", "https://evil.example/login", actions), /is for github.com, not evil.example/);
+  assert.throws(() => resolveVaultRefs("b", "https://github.com/", [{ type: "press", selector: "#p", value: `vault:${id}.password` }]), /only be used in a fill/);
+  assert.throws(() => resolveVaultRefs("b", "https://github.com/", [{ type: "fill", value: `vault:${id}.token` }]), /no field "token"/);
+  assert.throws(() => resolveVaultRefs("b", "https://github.com/", [{ type: "fill", value: "vault:nope.x" }]), /no Vault entry "nope" for this bot/);
+  assert.equal(resolveVaultRefs("b", "https://github.com/", [{ type: "fill", value: "plain" }]).actions[0].value, "plain");
 
   const leaked = `Unknown key: "hunter2" at https://x/?q=${encodeURIComponent("hunter2")} user ghost`;
   assert.equal(scrubValues(leaked, r.values), `Unknown key: "[vault]" at https://x/?q=[vault] user [vault]`);
