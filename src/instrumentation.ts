@@ -4,4 +4,6 @@ export async function register() {
   (await import("./server/scheduler")).startScheduler();
   (await import("./server/telegram-bridge")).startTelegram();
   (await import("./server/digest")).syncDigest();
+  const { listBots } = await import("./server/brain");
+  (await import("./server/knowledge")).backfillEmbeddings(listBots()).catch((e) => console.error(`[kb] ${(e as Error).message}`));
 }

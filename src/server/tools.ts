@@ -82,8 +82,8 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
     description: "Search this bot's Knowledge (documents kept for it, word for word) and get the exact passages that match. Quote them; do not paraphrase from memory.",
     inputSchema: z.object({ query: z.string().min(1).max(200) }),
     execute: async ({ query }) => {
-      const hits = searchKnowledge(bot, query);
-      return hits.length ? hits.map((h) => `[${h.name} #${h.idx}]\n${h.text}`).join("\n\n---\n\n") : "Nothing in Knowledge matches that. Try other words, or kb_read a file by name.";
+      const hits = await searchKnowledge(bot, query);
+      return hits.length ? hits.map((h) => `[${h.name} #${h.idx}${h.how === "meaning" ? ", related by meaning" : ""}]\n${h.text}`).join("\n\n---\n\n") : "Nothing in Knowledge matches that. Try other words, or kb_read a file by name.";
     },
   }),
   kb_read: define("kb_read", {

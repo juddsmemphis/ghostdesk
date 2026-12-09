@@ -30,29 +30,52 @@ const PAID_MEDIA_FALLBACK = "google/gemini-3.1-flash-lite";
 
 const PAID_SUGGESTIONS = ["openrouter/auto", "anthropic/claude-sonnet-4.5", "openai/gpt-4.1", "google/gemini-3.1-flash-lite"];
 
-const g = globalThis as unknown as { __orCatalog?: { at: number; ids: Set<string> | null } };
+/** Embedding models for meaning-based search over Knowledge, free first; a near-free paid one if neither is offered. */
+const EMBED_PREFERENCE = ["nvidia/nemotron-3.5-embed-8b:free", "nvidia/nemotron-3.5-embed-1b:free", "amazon/titan-embed-text-v2"];
+
+type Catalog = { at: number; ids: Set<string> | null };
+const g = globalThis as unknown as { __orCatalog?: Record<string, Catalog> };
 
 /** The ids OpenRouter offers right now (cached for an hour; a failed fetch is remembered for five minutes); null when unknown. */
-export async function openrouterCatalog(): Promise<Set<string> | null> {
-  const c = g.__orCatalog;
+async function catalog(url: string): Promise<Set<string> | null> {
+  const all = (g.__orCatalog ??= {});
+  const c = all[url];
   if (c && Date.now() - c.at < (c.ids ? 3_600_000 : 300_000)) return c.ids;
   try {
-    const res = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
     const { data } = (await res.json()) as { data: { id: string }[] };
-    g.__orCatalog = { at: Date.now(), ids: new Set(data.map((m) => m.id)) };
+    all[url] = { at: Date.now(), ids: new Set(data.map((m) => m.id)) };
   } catch {
-    g.__orCatalog = { at: Date.now(), ids: null };
+    all[url] = { at: Date.now(), ids: null };
   }
-  return g.__orCatalog.ids;
+  return all[url].ids;
+}
+export const openrouterCatalog = () => catalog("https://openrouter.ai/api/v1/models");
+const embeddingCatalog = () => catalog("https://openrouter.ai/api/v1/embeddings/models");
+
+const firstOffered = async (prefs: string[], fallback: string, ids: Set<string> | null) => prefs.find((id) => !ids || ids.has(id)) ?? fallback;
+
+export const bestFreeModel = async () => `openrouter:${await firstOffered(FREE_PREFERENCE, "openrouter/free", await openrouterCatalog())}`;
+export const bestFreeMediaModel = async () => `openrouter:${await firstOffered(FREE_MEDIA_PREFERENCE, PAID_MEDIA_FALLBACK, await openrouterCatalog())}`;
+
+/** The embedding model: EMBED_MODEL in .env (or "off"), else the best free one on OpenRouter when a key is set, else none. */
+export async function embedModelId(): Promise<string> {
+  const chosen = (process.env.EMBED_MODEL ?? getSetting("embed_model"))?.trim();
+  if (chosen !== undefined && (chosen === "" || chosen.toLowerCase() === "off")) return "";
+  if (chosen) return chosen;
+  return openrouterKey() ? `openrouter:${await firstOffered(EMBED_PREFERENCE, EMBED_PREFERENCE[0], await embeddingCatalog())}` : "";
 }
 
-const firstOffered = async (prefs: string[], fallback: string) => {
-  const ids = await openrouterCatalog();
-  return prefs.find((id) => !ids || ids.has(id)) ?? fallback;
-};
-
-export const bestFreeModel = async () => `openrouter:${await firstOffered(FREE_PREFERENCE, "openrouter/free")}`;
-export const bestFreeMediaModel = async () => `openrouter:${await firstOffered(FREE_MEDIA_PREFERENCE, PAID_MEDIA_FALLBACK)}`;
+export function resolveEmbedding(id: string) {
+  const i = id.indexOf(":");
+  const [provider, name] = [id.slice(0, i), id.slice(i + 1)];
+  if (provider === "openrouter") {
+    if (!openrouterKey()) throw new Error("No OpenRouter key: add one in the setup card or .env");
+    return createOpenRouter({ apiKey: openrouterKey() }).textEmbeddingModel(name);
+  }
+  if (provider === "ollama") return createOllama({ baseURL: `${ollamaUrl()}/api` }).textEmbeddingModel(name);
+  throw new Error(`Unknown embedding model "${id}"`);
+}
 
 /** The model a bot uses when nothing was chosen for it: DEFAULT_MODEL in .env, else the best free OpenRouter model, else the first Ollama model. */
 export async function defaultModelId(): Promise<string> {

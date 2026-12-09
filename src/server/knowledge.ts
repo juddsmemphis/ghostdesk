@@ -4,9 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
+import { embed, embedMany, type EmbeddingModel } from "ai";
 import { botDir, requireBot } from "./brain";
 import { sqlite } from "./db";
 import { describeMedia, MEDIA_TYPES } from "./media";
+import { embedModelId, resolveEmbedding } from "./models";
 
 /**
  * Knowledge: a bot's permanent filing cabinet. Originals live in bots/<id>/kb/ and are never changed or summarised;
@@ -14,7 +16,8 @@ import { describeMedia, MEDIA_TYPES } from "./media";
  * mount this folder: the only way a bot touches it is through the kb_* tools, and adding or removing asks the user.
  */
 export type KbItem = { name: string; size: number; addedAt: number; chunks: number };
-export type KbHit = { name: string; idx: number; text: string };
+/** `how` says whether the passage matched the words of the query (exact) or its meaning (an embedding neighbour). */
+export type KbHit = { name: string; idx: number; text: string; how?: "exact" | "meaning" };
 
 const CHUNK = 1200;
 export const READ_MAX = 8000;
@@ -115,6 +118,53 @@ function index(bot: string, name: string, size: number, text: string): KbItem {
   return { name, size, addedAt, chunks: parts.length };
 }
 
+/** Tests put a fake embedding model here; otherwise the configured one is used, or none. */
+export const embedOverride: { model?: EmbeddingModel } = {};
+async function embeddingModel(): Promise<EmbeddingModel | null> {
+  if (embedOverride.model) return embedOverride.model;
+  const id = await embedModelId();
+  return id ? resolveEmbedding(id) : null;
+}
+
+const toBlob = (v: number[]) => Buffer.from(new Float32Array(v).buffer);
+const fromBlob = (b: Buffer) => new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
+const cosine = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length && i < b.length; i++) (dot += a[i] * b[i]), (na += a[i] * a[i]), (nb += b[i] * b[i]);
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+};
+
+/** Meaning vectors for every passage of one item, so a search can find it by sense and not only by its words. */
+async function embedItem(bot: string, name: string, parts: string[]) {
+  const model = await embeddingModel();
+  const db = sqlite();
+  db.prepare("DELETE FROM kb_vectors WHERE bot = ? AND name = ?").run(bot, name);
+  if (!model || parts.length === 0) return;
+  const { embeddings } = await embedMany({ model, values: parts });
+  const ins = db.prepare("INSERT INTO kb_vectors (bot, name, idx, vec) VALUES (?, ?, ?, ?)");
+  db.transaction(() => embeddings.forEach((e, i) => ins.run(bot, name, i, toBlob(e))))();
+}
+
+/** Items kept before meaning search existed (or while no embedding model was set) get their vectors at startup. */
+export async function backfillEmbeddings(bots: string[]) {
+  if (!(await embeddingModel().catch(() => null))) return;
+  const db = sqlite();
+  for (const bot of bots) {
+    const missing = db
+      .prepare("SELECT name, text FROM kb_items WHERE bot = ? AND chunks > 0 AND NOT EXISTS (SELECT 1 FROM kb_vectors v WHERE v.bot = kb_items.bot AND v.name = kb_items.name)")
+      .all(bot) as { name: string; text: string }[];
+    for (const m of missing) {
+      try {
+        await embedItem(bot, m.name, chunk(m.text));
+        console.log(`[kb] meaning index added for ${bot}/${m.name}`);
+      } catch (e) {
+        console.error(`[kb] meaning index for ${bot}/${m.name}: ${(e as Error).message}`);
+        return; // the model is not answering; try again next start
+      }
+    }
+  }
+}
+
 /**
  * Keep a file forever: the original goes in the folder, its text into the index. A name that is already kept is
  * refused unless `replace` is set (the Library UI sets it; a bot never does, so it cannot overwrite what you kept).
@@ -131,7 +181,13 @@ export async function addKnowledge(bot: string, rawName: string, data: Buffer, r
   } catch (e) {
     text = `(could not read the text of this file: ${(e as Error).message})`;
   }
-  return index(bot, name, data.length, text);
+  const item = index(bot, name, data.length, text);
+  try {
+    await embedItem(bot, name, chunk(text));
+  } catch (e) {
+    console.error(`[kb] meaning index for ${name}: ${(e as Error).message}`); // exact search still works without it
+  }
+  return item;
 }
 
 const LOCAL_HOST = /^(localhost\.?|.+\.localhost\.?|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|\[::1?\]|\[::ffff:.*\]|\[fe80:.*\]|\[fc.*\]|\[fd.*\])$/i;
@@ -202,22 +258,60 @@ export function removeKnowledge(bot: string, name: string) {
   const db = sqlite();
   db.transaction(() => {
     db.prepare("DELETE FROM kb_chunks WHERE bot = ? AND name = ?").run(bot, n);
+    db.prepare("DELETE FROM kb_vectors WHERE bot = ? AND name = ?").run(bot, n);
     db.prepare("DELETE FROM kb_items WHERE bot = ? AND name = ?").run(requireBot(bot), n);
   })();
   const full = path.join(kbDir(bot), n);
   if (fs.existsSync(full) && fs.statSync(full).isFile()) fs.rmSync(full);
 }
 
-/** Exact passages that match the words of the query (all of them, else any of them), best first. */
-export function searchKnowledge(bot: string, query: string, limit = 6): KbHit[] {
-  const words = query.match(/[\p{L}\p{N}_]+/gu)?.map((w) => `"${w}"`) ?? [];
+const STOP = new Set("a an the is are was were be been of to in on at for and or but when what how why who which do does did it its my our your their we you i he she they this that these those with from by as if then than so not no yes can could would should will have has had about into over under up down".split(" "));
+
+/** Exact passages that match the words of the query (all of them, else any of them), best first. Filler words are ignored. */
+export function exactSearch(bot: string, query: string, limit = 6): KbHit[] {
+  const words = (query.match(/[\p{L}\p{N}_]+/gu) ?? []).filter((w) => !STOP.has(w.toLowerCase())).map((w) => `"${w}"`);
   if (words.length === 0) return [];
   const run = (q: string) =>
-    sqlite()
-      .prepare("SELECT name, idx, text FROM kb_chunks WHERE kb_chunks MATCH ? AND bot = ? ORDER BY rank LIMIT ?")
-      .all(q, requireBot(bot), limit) as KbHit[];
+    (sqlite().prepare("SELECT name, idx, text FROM kb_chunks WHERE kb_chunks MATCH ? AND bot = ? ORDER BY rank LIMIT ?").all(q, requireBot(bot), limit) as KbHit[]).map((h) => ({ ...h, how: "exact" as const }));
   const all = run(words.join(" AND "));
   return all.length ? all : words.length > 1 ? run(words.join(" OR ")) : [];
+}
+
+const MEANING_MIN = 0.3;
+
+/**
+ * Exact matches first, then passages that mean the same thing (nearest embedding neighbours), so "bill due" finds
+ * "the invoice is due" too. Without an embedding model it is exact search alone.
+ */
+export async function searchKnowledge(bot: string, query: string, limit = 6): Promise<KbHit[]> {
+  const exact = exactSearch(bot, query, limit);
+  const want = Math.max(2, limit - exact.length);
+  let model: EmbeddingModel | null = null;
+  try {
+    model = await embeddingModel();
+  } catch {}
+  if (!model) return exact;
+  const db = sqlite();
+  const rows = db.prepare("SELECT name, idx, vec FROM kb_vectors WHERE bot = ?").all(requireBot(bot)) as { name: string; idx: number; vec: Buffer }[];
+  if (rows.length === 0) return exact;
+  let q: number[];
+  try {
+    q = (await embed({ model, value: query })).embedding;
+  } catch {
+    return exact;
+  }
+  const seen = new Set(exact.map((h) => `${h.name}#${h.idx}`));
+  const near = rows
+    .map((r) => ({ r, score: cosine(q, fromBlob(r.vec)) }))
+    .filter((x) => x.score >= MEANING_MIN && !seen.has(`${x.r.name}#${x.r.idx}`))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, want);
+  const text = db.prepare("SELECT text FROM kb_chunks WHERE bot = ? AND name = ? AND idx = ?");
+  const meaning = near.flatMap(({ r }) => {
+    const row = text.get(bot, r.name, r.idx) as { text: string } | undefined;
+    return row ? [{ name: r.name, idx: r.idx, text: row.text, how: "meaning" as const }] : [];
+  });
+  return [...exact, ...meaning];
 }
 
 /** An exact slice of a file's text, at most READ_MAX characters at a time. */

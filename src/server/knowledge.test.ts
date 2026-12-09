@@ -5,7 +5,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { strToU8, zipSync } from "fflate";
 import { createBot } from "./brain";
-import { addKnowledge, addKnowledgeUrl, chunk, extractText, kbDir, knowledgePrompt, listKnowledge, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
+import { MockEmbeddingModelV4 } from "ai/test";
+import { addKnowledge, addKnowledgeUrl, backfillEmbeddings, chunk, embedOverride, extractText, kbDir, knowledgePrompt, listKnowledge, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
 
 test("web pages on the machine itself or its network cannot be kept, not even through a redirect", async () => {
   createBot("fetcher");
@@ -86,11 +87,12 @@ test("a kept document is on disk, indexed, searchable by exact passage, readable
   assert.equal(listKnowledge("clerk").length, 1);
   assert.match(knowledgePrompt("clerk"), /# Knowledge \(1 item\)[\s\S]*- pricing \(2026\)\.md \(1 KB/);
 
-  const hits = searchKnowledge("clerk", "billed weekly");
+  const hits = await searchKnowledge("clerk", "billed weekly");
   assert.equal(hits.length, 1);
   assert.match(hits[0].text, /billed weekly, never monthly/);
-  assert.equal(searchKnowledge("clerk", "unicorns").length, 0);
-  assert.equal(searchKnowledge("clerk", "unicorns audit").length, 1); // falls back to any word
+  assert.equal(hits[0].how, "exact");
+  assert.equal((await searchKnowledge("clerk", "unicorns")).length, 0);
+  assert.equal((await searchKnowledge("clerk", "unicorns audit")).length, 1); // falls back to any word
   assert.equal(readKnowledge("clerk", "pricing (2026).md", 0, 9), "# Pricing");
   assert.equal(readKnowledge("clerk", "pricing (2026).md", 2, 1e9).length, 8000 > 100 ? readKnowledge("clerk", "pricing (2026).md").length - 2 : 0); // a huge `to` is capped
   assert.throws(() => readKnowledge("clerk", "nope.md"), /Nothing called/);
@@ -100,6 +102,34 @@ test("a kept document is on disk, indexed, searchable by exact passage, readable
 
   removeKnowledge("clerk", "pricing (2026).md");
   assert.equal(listKnowledge("clerk").length, 1);
-  assert.equal(searchKnowledge("clerk", "audit").length, 0);
+  assert.equal((await searchKnowledge("clerk", "audit")).length, 0);
   assert.ok(!fs.existsSync(path.join(kbDir("clerk"), "pricing (2026).md")));
+});
+
+test("with an embedding model, a search finds passages by meaning, after the exact ones", async () => {
+  createBot("sage");
+  // A toy embedding: one dimension per topic, so synonyms land together.
+  const topics = [/invoice|bill|payment|due/i, /tea|coffee|drink|espresso/i];
+  const vec = (s: string) => [...topics.map((t) => (t.test(s) ? 1 : 0)), topics.some((t) => t.test(s)) ? 0 : 1];
+  embedOverride.model = new MockEmbeddingModelV4({ doEmbed: async ({ values }) => ({ embeddings: values.map(vec), warnings: [] }) });
+  try {
+    await addKnowledge("sage", "invoice.md", Buffer.from("The invoice is due on the first."));
+    await addKnowledge("sage", "tea.md", Buffer.from("We drink tea at four."));
+    await addKnowledge("sage", "door.md", Buffer.from("The door code changes monthly."));
+    const hits = await searchKnowledge("sage", "when is the bill payable");
+    assert.deepEqual(hits.map((h) => [h.how, h.text]), [["meaning", "The invoice is due on the first."]]);
+    const mixed = await searchKnowledge("sage", "tea");
+    assert.deepEqual(mixed.map((h) => h.how), ["exact"]); // the same passage is not listed twice
+    removeKnowledge("sage", "invoice.md");
+    assert.deepEqual(await searchKnowledge("sage", "bill"), []);
+    // Something kept while no model was set gets its vectors from the backfill.
+    embedOverride.model = undefined;
+    await addKnowledge("sage", "coffee.md", Buffer.from("Coffee is served at nine."));
+    embedOverride.model = new MockEmbeddingModelV4({ doEmbed: async ({ values }) => ({ embeddings: values.map(vec), warnings: [] }) });
+    assert.deepEqual((await searchKnowledge("sage", "espresso time")).map((h) => h.name), ["tea.md"]); // coffee.md has no vectors yet
+    await backfillEmbeddings(["sage"]);
+    assert.deepEqual((await searchKnowledge("sage", "espresso time")).map((h) => h.name).sort(), ["coffee.md", "tea.md"]);
+  } finally {
+    embedOverride.model = undefined;
+  }
 });
