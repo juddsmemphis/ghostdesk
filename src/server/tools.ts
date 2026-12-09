@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ask } from "./ask";
 import { appendMemory, appendTeam, botExists, listBots } from "./brain";
 import { exec } from "./computer";
-import { addKnowledgeFromWorkspace, addKnowledgeUrl, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
+import { addKnowledgeFromWorkspace, addKnowledgeUrl, READ_MAX, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
 import { resolveVaultRefs, scrubValues, usesVault } from "./vault";
 
 type Gate<I> = boolean | ((input: I) => boolean);
@@ -84,7 +84,7 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
   kb_read: define("kb_read", {
     description: "Read an exact slice of one Knowledge file by name (character range, 8000 at a time).",
     inputSchema: z.object({ name: z.string().min(1), from: z.number().int().min(0).optional(), to: z.number().int().min(1).optional() }),
-    execute: async ({ name, from = 0, to }) => readKnowledge(bot, name, from, to ?? from + 8000),
+    execute: async ({ name, from = 0, to }) => readKnowledge(bot, name, from, Math.min(to ?? from + READ_MAX, from + READ_MAX)),
   }),
   kb_add: define("kb_add", {
     description: "Keep something in this bot's Knowledge forever: a web page by url, or a file from /workspace by path. Asks the user first.",

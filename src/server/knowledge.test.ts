@@ -7,11 +7,33 @@ import { strToU8, zipSync } from "fflate";
 import { createBot } from "./brain";
 import { addKnowledge, addKnowledgeUrl, chunk, extractText, kbDir, knowledgePrompt, listKnowledge, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
 
-test("web pages on the machine itself cannot be kept", async () => {
+test("web pages on the machine itself or its network cannot be kept, not even through a redirect", async () => {
   createBot("fetcher");
-  for (const u of ["http://localhost:3000/api/vault", "http://127.0.0.1:11434/", "http://[::1]/", "http://169.254.169.254/latest", "ftp://example.com/x"]) {
+  for (const u of ["http://localhost:3000/api/vault", "http://app.localhost/", "http://127.0.0.1:11434/", "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://192.168.1.1/", "http://10.0.0.5/", "http://172.20.0.1/", "http://169.254.169.254/latest", "ftp://example.com/x"]) {
     await assert.rejects(addKnowledgeUrl("fetcher", u), /cannot be kept|Only http/);
   }
+  // A public page that bounces to the machine: refused at the hop, and nothing is fetched from the local address.
+  const seen: string[] = [];
+  const bouncing: typeof fetch = async (input) => {
+    seen.push(String(input));
+    return new Response(null, { status: 302, headers: { location: "http://127.0.0.1:3000/api/chat?bot=default" } });
+  };
+  await assert.rejects(addKnowledgeUrl("fetcher", "https://innocent.example/doc", false, bouncing), /cannot be kept/);
+  assert.deepEqual(seen, ["https://innocent.example/doc"]);
+  // A real page is kept under its title, with its source recorded, and a second add of the same name is refused for bots.
+  const page: typeof fetch = async () => new Response("<html><head><title>Opening Hours</title></head><body><p>Open 9 to 5.</p></body></html>", { status: 200, headers: { "content-type": "text/html" } });
+  const item = await addKnowledgeUrl("fetcher", "https://innocent.example/hours", false, page);
+  assert.equal(item.name, "Opening Hours.html");
+  assert.match(readKnowledge("fetcher", item.name), /^Source: https:\/\/innocent\.example\/hours\n\nOpen 9 to 5\./);
+  await assert.rejects(addKnowledgeUrl("fetcher", "https://innocent.example/hours", false, page), /already kept/);
+  assert.equal((await addKnowledgeUrl("fetcher", "https://innocent.example/hours", true, page)).name, "Opening Hours.html");
+});
+
+test("html stripping handles a page full of unclosed tags without stalling", async () => {
+  const nasty = "<script>".repeat(20000) + "tail";
+  const t0 = Date.now();
+  assert.equal(await extractText("x.html", Buffer.from(nasty)), "");
+  assert.ok(Date.now() - t0 < 2000);
 });
 
 test("text is split into readable passages", () => {
@@ -67,6 +89,7 @@ test("a kept document is on disk, indexed, searchable by exact passage, readable
   assert.equal(searchKnowledge("clerk", "unicorns").length, 0);
   assert.equal(searchKnowledge("clerk", "unicorns audit").length, 1); // falls back to any word
   assert.equal(readKnowledge("clerk", "pricing (2026).md", 0, 9), "# Pricing");
+  assert.equal(readKnowledge("clerk", "pricing (2026).md", 2, 1e9).length, 8000 > 100 ? readKnowledge("clerk", "pricing (2026).md").length - 2 : 0); // a huge `to` is capped
   assert.throws(() => readKnowledge("clerk", "nope.md"), /Nothing called/);
 
   await addKnowledge("clerk", "photo.png", Buffer.from([137, 80, 78, 71]));
