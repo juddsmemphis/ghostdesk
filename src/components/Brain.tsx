@@ -2,33 +2,41 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const FILES = ["SOUL.md", "MEMORY.md", "ROUTINES.md", "TEAM.md"];
+const FILES = ["SOUL.md", "MEMORY.md", "ROUTINES.md", "TEAM.md", "PROTOCOL.md"];
 const WHAT: Record<string, string> = {
   "SOUL.md": "Who this bot is and its rules.",
   "MEMORY.md": "What it remembers between chats.",
   "ROUTINES.md": "What it does on a schedule.",
   "TEAM.md": "Notes every bot on this desk reads. Shared.",
+  "PROTOCOL.md": "How every bot works: read first, on every message. Shared.",
 };
 
-/** The three brain files, editable in place. Edits on disk show up live. */
+/** The brain files, editable in place. Edits on disk show up live. */
 export function Brain({ bot }: { bot: string }) {
   const api = (path: string) => `${path}${path.includes("?") ? "&" : "?"}bot=${bot}`;
   const [file, setFile] = useState(FILES[0]);
   const [saved, setSaved] = useState(""); // what is on disk, as far as we know
   const [text, setText] = useState("");
   const [stale, setStale] = useState(false); // changed on disk while we have unsaved edits
+  const [enabled, setEnabled] = useState(true); // the protocol, for this bot
   const cur = useRef({ file, saved, text });
   cur.current = { file, saved, text };
 
   const load = useCallback(
     async (f: string) => {
-      const { text } = await (await fetch(`/api/brain/${f}?bot=${bot}`)).json();
+      const { text, enabled } = await (await fetch(`/api/brain/${f}?bot=${bot}`)).json();
       setSaved(text);
       setText(text);
       setStale(false);
+      setEnabled(enabled !== false);
     },
     [bot],
   );
+
+  const toggle = async () => {
+    await fetch(api(`/api/brain/${file}`), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !enabled }) });
+    setEnabled(!enabled);
+  };
 
   useEffect(() => {
     load(file);
@@ -67,7 +75,14 @@ export function Brain({ bot }: { bot: string }) {
           Save
         </button>
       </div>
-      <p className="px-5 pt-2 text-[12px] text-faint">{WHAT[file]}</p>
+      <p className="flex items-center gap-2 px-5 pt-2 text-[12px] text-faint">
+        {WHAT[file]}
+        {file === "PROTOCOL.md" && (
+          <button onClick={toggle} className={`chip ${enabled ? "bg-raised text-ink" : "text-warning"}`} title="Switch the protocol off for this bot to compare its answers with and without it">
+            {enabled ? "On for this bot" : "Off for this bot"}
+          </button>
+        )}
+      </p>
       {stale && (
         <p className="px-5 pt-2 text-[13px] text-warning">
           Changed on disk.{" "}

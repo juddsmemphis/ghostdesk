@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { convertToModelMessages, generateId, isStepCount, streamText, toUIMessageStream, type LanguageModel, type UIMessage } from "ai";
-import { listBots, requireBot, systemPrompt } from "./brain";
+import { listBots, readProtocol, requireBot, systemPrompt } from "./brain";
 import { getSetting, loadChat, mergeChat, setSetting } from "./db";
 import { defaultModelId, resolveModel } from "./models";
 import { notifyPending } from "./telegram";
@@ -20,6 +20,16 @@ export function approvalSecret(): string {
 }
 
 /**
+ * Everything the model is told before the conversation, rebuilt from disk every message: the operating protocol
+ * first (unless switched off for this bot), then the bot's own files and Team notes, then the house rules. The
+ * tool definitions follow all of it.
+ */
+export function instructionsFor(bot: string): string {
+  const protocol = getSetting(`protocol:${bot}`) === "off" ? "" : readProtocol().trim();
+  return [protocol, systemPrompt(bot), WEB_RULES, knowledgePrompt(bot), vaultPrompt()].filter(Boolean).join("\n\n---\n\n");
+}
+
+/**
  * One model run for a bot: streams UI chunks, and when it ends merges the result into the saved chat and
  * forwards any pending approval cards to Telegram. Used by the chat route, routines and Telegram approvals.
  */
@@ -27,7 +37,7 @@ export async function startRun(bot: string, messages: UIMessage[], model: Langua
   const tools = { ...(await mcpTools(bot)), ...makeTools(bot, askDepth) }; // built-ins win: a server tool may never take a built-in name and its approval rule
   const result = streamText({
     model,
-    instructions: [systemPrompt(bot), WEB_RULES, knowledgePrompt(bot), vaultPrompt()].filter(Boolean).join("\n\n---\n\n"),
+    instructions: instructionsFor(bot),
     messages: await convertToModelMessages(messages, { tools }),
     tools,
     toolApproval,

@@ -89,7 +89,24 @@ export function appendMemory(bot: string, note: string) {
 }
 
 export const TEAM_FILE = "TEAM.md";
+export const PROTOCOL_FILE = "PROTOCOL.md";
+/** Files in the bots root that every bot reads: the shared Team notes and the operating protocol. */
+export type SharedFile = typeof TEAM_FILE | typeof PROTOCOL_FILE;
 const teamPath = () => path.join(botsRoot(), TEAM_FILE);
+const protocolPath = () => path.join(botsRoot(), PROTOCOL_FILE);
+
+/** The operating protocol every bot reads first, at bots/PROTOCOL.md; copied from templates/PROTOCOL.md on first use. */
+export function readProtocol(): string {
+  if (!fs.existsSync(protocolPath())) {
+    fs.mkdirSync(botsRoot(), { recursive: true });
+    fs.copyFileSync(path.join(templatesRoot(), PROTOCOL_FILE), protocolPath());
+  }
+  return fs.readFileSync(protocolPath(), "utf8");
+}
+export function writeProtocol(text: string) {
+  fs.mkdirSync(botsRoot(), { recursive: true });
+  fs.writeFileSync(protocolPath(), text);
+}
 
 /** Notes every bot reads, kept at bots/TEAM.md. Empty until someone shares something. */
 export const readTeam = () => (fs.existsSync(teamPath()) ? fs.readFileSync(teamPath(), "utf8") : "");
@@ -130,22 +147,22 @@ function watchDir(bot: string) {
   }).unref(); // a watcher alone must not keep the process (or a test run) alive
 }
 
-/** TEAM.md lives in the bots root, not in a bot folder; its changes are reported with bot "*" (everyone). */
+/** TEAM.md and PROTOCOL.md live in the bots root, not in a bot folder; their changes are reported with bot "*" (everyone). */
 function watchTeam() {
   const watched = (g.__brainWatched ??= new Set());
   const dir = botsRoot();
   if (watched.has(dir)) return;
   watched.add(dir);
-  let timer: NodeJS.Timeout | undefined;
+  const timers = new Map<string, NodeJS.Timeout>();
   fs.watch(dir, (_evt, name) => {
-    if (name !== TEAM_FILE) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => bus().emit("change", "*", TEAM_FILE), 60);
+    if (name !== TEAM_FILE && name !== PROTOCOL_FILE) return;
+    clearTimeout(timers.get(name));
+    timers.set(name, setTimeout(() => bus().emit("change", "*", name), 60));
   }).unref();
 }
 
-/** Subscribe to on-disk changes of any bot's brain files (and the shared TEAM.md, as bot "*"). Returns an unsubscribe function. */
-export function watchBrain(cb: (bot: string, f: BrainFile | typeof TEAM_FILE) => void): () => void {
+/** Subscribe to on-disk changes of any bot's brain files (and the shared files, as bot "*"). Returns an unsubscribe function. */
+export function watchBrain(cb: (bot: string, f: BrainFile | SharedFile) => void): () => void {
   for (const id of listBots()) watchDir(id);
   watchTeam();
   bus().on("change", cb);

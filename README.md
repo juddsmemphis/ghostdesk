@@ -27,6 +27,7 @@ Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds
 - **Snapshot and rewind.** Save the computer's state (installed packages, browser profile) and restore it later.
 - **Knowledge that is never forgotten.** Each bot has a permanent filing cabinet (Library tab): drop in PDFs, Word and PowerPoint files, web pages, Markdown, pictures, recordings, videos, anything. Originals are kept word for word in `bots/<id>/kb/`, their text is indexed with full-text search and, when an embedding model is available, by meaning as well (so "bill due" finds "the invoice is due"), and the bot pulls exact passages with `kb_search` and `kb_read` instead of recalling a summary. Pictures are described and their text read out, recordings and videos transcribed, by a model that can see and hear (the best free one on OpenRouter by default; `VISION_MODEL` to choose another, or `off`). That means a picture, recording or video you keep is sent once to that model's provider. Meaning search works the same way: when an embedding model is on (by default the best free one on OpenRouter, whenever an OpenRouter key is set), the text of every passage you keep is sent to that provider when you keep it, documents and web pages included; anything kept earlier is sent once at the next start, and each `kb_search` query is sent too. Free models on OpenRouter may log prompts under OpenRouter's data policy, so for private material choose a paid model with `DEFAULT_MODEL`, `VISION_MODEL` and `EMBED_MODEL`, or a local Ollama model (`EMBED_MODEL=off` keeps exact search only, and no passage text is sent for indexing). The bot cannot change the cabinet by itself; "keep this page" or "forget that file" in the chat goes through an approval card. `MEMORY.md` never gets summarised either: when it grows past about 6,000 characters, the oldest notes the bot saved move word for word into the cabinet as `memory-archive-<month>.md`, where `kb_search` still finds them; anything you wrote in the file yourself stays.
 - **Markdown brain.** `SOUL.md` (personality and rules), `MEMORY.md` (persistent notes) and `ROUTINES.md` (scheduled tasks) are ordinary files. Edit them in the web UI or in any editor; changes apply to the very next message and show up live in the UI.
+- **One operating protocol for every bot.** `bots/PROTOCOL.md` is read first on every message by every bot: how to reason, when to look before acting, verify after changing, keep output lean, mark what is verified against what is a guess. It is the layer most harnesses leave unspecified. Edit it once and every bot changes; switch it off for one bot under Brain, Protocol, to compare answers with and without it. It cannot loosen the approval cards, which are enforced in code.
 - **Cron routines.** Describe a task and a cron schedule in `ROUTINES.md`; the bot runs it in the background and posts the result into its chat.
 - **Multiple bots.** Create as many bots as you like, each with a personality template, its own files, chat, routines and container.
 - **Bots talk to each other.** A bot can hand a question to another bot with `ask_bot` and get the answer back; you can send one message to several bots with `@name` in the composer. Every bot reads the shared `TEAM.md`, and the `share` tool writes to it.
@@ -94,7 +95,7 @@ Open <http://localhost:3000>, pick a model in the header and say hello. To keep 
 | --- | --- |
 | Chat header | Switch or create bots (**+**), choose the model, clear the chat |
 | **Computer** tab | Start / Stop, Take Control / Hand Back, Refresh Screen, Snapshot, Rewind |
-| **Brain** tab | Edit `SOUL.md`, `MEMORY.md`, `ROUTINES.md`; the ROUTINES tab shows what is scheduled and any errors |
+| **Brain** tab | Edit `SOUL.md`, `MEMORY.md`, `ROUTINES.md`, the shared `TEAM.md` and the shared `PROTOCOL.md` (with an on/off switch per bot); the ROUTINES tab shows what is scheduled and any errors |
 | Chat | Approve or Reject tool calls that ask first |
 
 Try: *"Remember that I prefer short answers"* (asks before writing to `MEMORY.md`), or *"Open example.com and tell me what it says"* (needs the computer running).
@@ -194,6 +195,7 @@ src/server/             brain files, SQLite (Drizzle), model router, tools, runn
 src/instrumentation.ts  starts the scheduler and Telegram bridge with the server
 docker/bot-computer/    the bot desktop image (Ubuntu, Chromium, Xvfb, x11vnc, noVNC)
 templates/default/      the starting SOUL / MEMORY / ROUTINES for a new bot
+templates/PROTOCOL.md   the operating protocol, copied to bots/PROTOCOL.md on first start
 bots/  data/            your bots and database (git-ignored)
 ```
 
