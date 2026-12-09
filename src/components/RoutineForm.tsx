@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import type { Recipe } from "./recipes";
 
 type Model = { id: string; label: string };
-type Props = { bot: string; models: Model[]; onSaved: () => void; onCancel: () => void };
+type Props = { bot: string; models: Model[]; preset?: Recipe; onSaved: () => void; onCancel: () => void };
 
 const WHEN = [
   { id: "daily", label: "Every day" },
@@ -32,13 +33,13 @@ export function toCron(when: string, time: string, day: number, custom: string):
 }
 
 /** The routine form: writes a `## name` section into ROUTINES.md so nobody has to learn the file format first. */
-export function RoutineForm({ bot, models, onSaved, onCancel }: Props) {
-  const [name, setName] = useState("");
-  const [when, setWhen] = useState<(typeof WHEN)[number]["id"]>("weekdays");
-  const [time, setTime] = useState("08:00");
-  const [day, setDay] = useState(1);
+export function RoutineForm({ bot, models, preset, onSaved, onCancel }: Props) {
+  const [name, setName] = useState(preset?.name ?? "");
+  const [when, setWhen] = useState<(typeof WHEN)[number]["id"]>(preset?.when ?? "weekdays");
+  const [time, setTime] = useState(preset?.time ?? "08:00");
+  const [day, setDay] = useState(preset?.day ?? 1);
   const [custom, setCustom] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(preset?.prompt ?? "");
   const [model, setModel] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);

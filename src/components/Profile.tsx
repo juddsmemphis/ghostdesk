@@ -3,6 +3,7 @@
 import { Connectors } from "./Connectors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Brain } from "./Brain";
+import { RECIPES, type Recipe, recipeReady } from "./recipes";
 import { Ghost, botName } from "./Ghost";
 import { ago } from "./Rail";
 import { RoutineForm } from "./RoutineForm";
@@ -88,6 +89,12 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
   }, [bot, load]);
 
   const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false); // choosing a ready-made job before the form
+  const [preset, setPreset] = useState<Recipe | undefined>();
+  const [connected, setConnected] = useState<string[]>([]);
+  useEffect(() => {
+    if (picking) fetch(`/api/mcp?bot=${bot}&names=1`).then((r) => r.json()).then((d) => setConnected(d.names ?? [])).catch(() => {});
+  }, [picking, bot]);
   const [models, setModels] = useState<{ id: string; label: string }[]>([]);
   useEffect(() => {
     if (adding && models.length === 0) fetch("/api/models").then((r) => r.json()).then((d) => setModels(d.models));
@@ -149,12 +156,45 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
           ))}
           {adding ? (
             <div className="border-t border-rule">
-              <RoutineForm bot={bot} models={models} onSaved={() => (setAdding(false), load())} onCancel={() => setAdding(false)} />
+              <RoutineForm key={preset?.id ?? "blank"} bot={bot} models={models} preset={preset} onSaved={() => (setAdding(false), load())} onCancel={() => setAdding(false)} />
+            </div>
+          ) : picking ? (
+            <div className="border-t border-rule">
+              <p className="px-4 pt-3 text-[13px] text-muted">Pick one to start from. You can change everything before saving.</p>
+              {RECIPES.map((r) => {
+                const ready = recipeReady(r, connected);
+                return (
+                  <div key={r.id} className="flex items-center gap-3 px-4 py-3 not-last:border-b not-last:border-rule">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-medium">{r.title}</p>
+                      <p className="text-[12px] text-muted">{r.blurb}</p>
+                      {!ready && <p className="text-[12px] text-warning">Needs {r.needs!.label} connected first.</p>}
+                    </div>
+                    {ready ? (
+                      <button onClick={() => (setPreset(r), setPicking(false), setAdding(true))} className="btn-ghost h-8 shrink-0 text-[13px]">
+                        Use
+                      </button>
+                    ) : (
+                      <button onClick={() => (setPicking(false), document.getElementById("connected-apps")?.scrollIntoView({ behavior: "smooth" }))} className="btn-ghost h-8 shrink-0 text-[13px]">
+                        Connect
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="flex items-center gap-3 border-t border-rule px-4 py-2">
+                <button onClick={() => (setPreset(undefined), setPicking(false), setAdding(true))} className="btn-ghost -ml-3 h-8 text-[13px]">
+                  Start from blank
+                </button>
+                <button onClick={() => setPicking(false)} className="ml-auto text-[12px] text-faint hover:text-muted">
+                  Cancel
+                </button>
+              </div>
             </div>
           ) : (
             info && (
               <div className="flex items-center gap-3 border-t border-rule px-4 py-2">
-                <button onClick={() => setAdding(true)} className="btn-ghost -ml-3 h-8 text-[13px]">
+                <button onClick={() => setPicking(true)} className="btn-ghost -ml-3 h-8 text-[13px]">
                   Add a scheduled job
                 </button>
                 <button onClick={onBrain} className="ml-auto text-[12px] text-faint hover:text-muted">
@@ -357,7 +397,7 @@ function Connections({ bot }: { bot: string }) {
   };
 
   return (
-    <section>
+    <section id="connected-apps">
       <Label plain="Connected apps" tech="Connections" />
       <div className="card">
         {conns === null ? (
