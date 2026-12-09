@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { tool } from "ai";
 import { z } from "zod";
 import { ask } from "./ask";
@@ -46,6 +48,9 @@ const browseInput = z.object({
 });
 
 /** Opening a page and typing into fields is free; clicking, pressing keys, submitting, or filling anything from the Vault asks. */
+/** The in-container browser script, read from the repo so every bot computer runs the current version. */
+const browseScript = () => fs.readFileSync(path.join(process.cwd(), "docker/bot-computer/browse.js"), "utf8");
+
 export const browseNeedsApproval = (i: z.infer<typeof browseInput>) => !!i.actions?.some((a) => a.type !== "fill") || usesVault(i.actions);
 
 /** A bot may ask another bot, which may ask a third; after that the chain stops so two bots cannot loop forever. */
@@ -142,17 +147,16 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
       let values: string[] = [];
       try {
         if (actions && usesVault(actions)) {
-          // The fill-time site check lives in browse.js; a computer built from an older image would skip it, so refuse.
-          const probe = await exec(bot, ["grep", "-c", "process.stdin", "/opt/ghostdesk/browse.js"]);
-          if (probe.code !== 0) return "Vault: this bot computer was built from an older image. Put it to sleep and wake it up again to rebuild, then retry.";
           ({ actions, values } = resolveVaultRefs(bot, input.url, actions)); // real values go to the browser only, never into the model's context
         }
       } catch (e) {
         return `Vault: ${(e as Error).message}`;
       }
       const payload = JSON.stringify({ ...input, actions });
-      // Vault values go in on standard input: a command line is visible to every process in the container (ps, /proc).
-      const { code, output } = values.length ? await exec(bot, ["node", "/opt/ghostdesk/browse.js"], 90_000, payload) : await exec(bot, ["node", "/opt/ghostdesk/browse.js", payload], 90_000);
+      // The request goes in on standard input: a command line is visible to every process in the container (ps, /proc), and
+      // Vault values are in it. The script itself is sent from here, so a computer built from an older image still runs the current one
+      // (the image sets NODE_PATH for the global playwright).
+      const { code, output } = await exec(bot, ["node", "-e", browseScript()], 90_000, payload);
       const safe = scrubValues(output, values);
       return code === 0 ? safe : `Browser error: ${safe}`;
     },

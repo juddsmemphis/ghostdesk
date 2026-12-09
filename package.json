@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/server/gate.test.ts src/server/slice3.test.ts src/server/telegram.test.ts src/server/phase1.test.ts src/server/phase2.test.ts src/server/phase3.test.ts src/server/digest.test.ts src/server/hooks.test.ts src/server/knowledge.test.ts src/server/mcp.test.ts src/server/media.test.ts src/server/web.test.ts src/server/protocol.test.ts src/server/client-template.test.ts src/server/mcp-oauth.test.ts src/server/vault-v2.test.ts"
+    "test": "node --import tsx --test src/server/gate.test.ts src/server/slice3.test.ts src/server/telegram.test.ts src/server/phase1.test.ts src/server/phase2.test.ts src/server/phase3.test.ts src/server/digest.test.ts src/server/hooks.test.ts src/server/knowledge.test.ts src/server/mcp.test.ts src/server/media.test.ts src/server/web.test.ts src/server/protocol.test.ts src/server/client-template.test.ts src/server/mcp-oauth.test.ts src/server/vault-v2.test.ts src/server/browse-script.test.ts"
   },
   "dependencies": {
     "@ai-sdk/mcp": "^2.0.108",

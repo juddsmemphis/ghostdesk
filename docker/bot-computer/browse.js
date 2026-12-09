@@ -13,9 +13,9 @@ setTimeout(() => { console.error("browse timed out"); process.exit(2); }, 85000)
   for (const a of actions) {
     if (a.type === "fill") {
       // A Vault login carries the site it belongs to; check the page we are on *now*, after any redirects or clicks.
-      if (a.site) {
+      if (a.sites?.length) {
         const host = new URL(page.url()).hostname.toLowerCase().replace(/^www\./, "");
-        if (!(a.sites ?? [a.site]).some((s) => host === s || host.endsWith("." + s))) throw new Error(`refused to fill a Vault value on ${host}: it belongs to ${(a.sites ?? [a.site]).join(", ")}`);
+        if (!a.sites.some((s) => host === s || host.endsWith("." + s))) throw new Error(`refused to fill a Vault value on ${host}: it belongs to ${a.sites.join(", ")}`);
       }
       await page.fill(a.selector, a.value ?? "", { timeout: 10000 });
     }

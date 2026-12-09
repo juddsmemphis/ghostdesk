@@ -182,9 +182,9 @@ export function resolveVaultRefs<A extends { type?: string; value?: string }>(bo
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 export function scrubValues(output: string, values: string[]): string {
   let s = output;
-  for (const v of values) {
+  for (const v of [...values].sort((a, b) => b.length - a.length)) { // longest first, so a short value that is part of a longer one cannot leave the rest showing
     const digits = v.replace(/\D/g, "");
-    const forms = new Set([v, encodeURIComponent(v), new URLSearchParams({ v }).toString().slice(2), escapeHtml(v)]);
+    const forms = new Set([v, encodeURIComponent(v), new URLSearchParams({ v }).toString().slice(2), escapeHtml(v), JSON.stringify(v).slice(1, -1)]); // the last is how a quote or backslash looks inside the browser's JSON output
     if (/^\d{12,19}$/.test(v)) for (const g of [4, 5, 6]) forms.add(digits.replace(new RegExp("(\\d{" + g + "})(?=\\d)", "g"), "$1 "));
     for (const needle of forms) if (needle) s = s.split(needle).join("[vault]");
   }
@@ -200,7 +200,10 @@ export function vaultPrompt(bot: string): string {
     return "# Vault\nThe Vault file could not be read (wrong VAULT_SECRET?), so no saved logins are available."; // never take every chat down with it
   }
   if (entries.length === 0) return "";
-  if (entries.length > MAX_PROMPT_ENTRIES) return "# Vault\nThis bot may use " + entries.length + " saved entries, too many to list. Ask the user which login, card or contact entry to use, and they will give its name.";
+  if (entries.length > MAX_PROMPT_ENTRIES) {
+    const compact = entries.slice(0, 200).map((e) => "- " + e.id + " " + e.label + " (" + e.kind + ")");
+    return "# Vault\nYou may use " + entries.length + " saved entries (shown by id and name only). To use one, give browse_web a fill action whose value is vault:<id>.<field>; the user can tell you the fields (login: username, password; card: number, expiry, cvc, name). Every use asks the user first, and a login or card only works on its own site(s).\n" + compact.join("\n") + (entries.length > 200 ? "\n(and more; ask the user)" : "");
+  }
   const lines = entries.map((e) => "- " + e.id + " (" + e.kind + ") " + e.label + (e.sites.length ? " for " + e.sites.join(", ") : "") + ": fields " + e.fields.join(", ") + (e.hint ? ". " + e.hint : ""));
   return "# Vault\nSaved logins, cards and contact details you are allowed to use. To use one, give browse_web a fill action whose value is vault:<id>.<field>; the real value is typed in for you and never enters this conversation. A login or card only works on its own site(s). Every use asks the user first. Use an entry only when the user's task calls for it.\n" + lines.join("\n");
 }

@@ -115,8 +115,8 @@ test("an old entry with no site is refused everywhere, a contact fills anywhere,
   removeVaultEntry(c.id);
   for (let i = 0; i < 41; i++) addVaultEntry({ kind: "login", label: `L${i}`, site: `s${i}.example`, bots: "all", fields: { password: "p" + i } });
   const p = vaultPrompt("any");
-  assert.match(p, /41 saved entries, too many to list/);
-  assert.ok(!p.includes("s1.example"));
+  assert.ok(p.includes("41 saved entries (shown by id and name only)"));
+  assert.ok(!p.includes("s1.example") && p.includes("L40"));
   for (const e of listVault()) removeVaultEntry(e.id);
 });
 
