@@ -55,7 +55,7 @@ const g = globalThis as unknown as { __orCatalog?: Record<string, Catalog> };
 async function catalog(url: string): Promise<Set<string> | null> {
   const all = (g.__orCatalog ??= {});
   const c = all[url];
-  if (c && Date.now() - c.at < (c.ids ? 3_600_000 : 300_000)) return c.ids;
+  if (c && c.reasoning && Date.now() - c.at < (c.ids ? 3_600_000 : 300_000)) return c.ids;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
     const { data } = (await res.json()) as { data: { id: string; supported_parameters?: string[] }[] };
