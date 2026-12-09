@@ -1,7 +1,8 @@
 // Re-records the walkthrough videos in docs/videos from a running GhostDesk (use a throwaway BOTS_DIR and DATABASE_PATH,
 // never your real desk). Needs Chrome. Usage, from the project root:
 //   CHROME_DIR=<empty profile dir> DEMO_FILE=<any small file> node docs/videos/record.mjs <scenario> http://127.0.0.1:3003 docs/videos/<name>
-// Scenarios: first-run, chat-approval, new-bot-team, routines, vault, library, computer.
+// Scenarios: first-run, chat-approval, new-bot-team, routines (scheduled jobs), vault, library, computer.
+// The chat scenarios need a model: point OLLAMA_BASE_URL at any Ollama (a scripted stand-in works), and leave OPENROUTER_API_KEY empty.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -171,16 +172,16 @@ const scenarios = {
   },
   async "routines"() {
     await goto(baseUrl);
-    await caption("Routines are tasks a bot does on a schedule. No cron to learn.", 2000);
-    await clickText("Add a routine");
-    await sleep(500);
-    await type("Morning summary", 30);
-    await clickText("Weekdays");
-    await clickSel("textarea");
-    await type("Summarize the notes in /workspace and list today's priorities.", 18);
-    await clickText("Save routine");
-    await waitFor(hasText("Weekdays at 08:00"), 10000);
-    await caption("Saved. It runs every weekday at 08:00 and posts the result into the chat.", 2600);
+    await caption("Scheduled jobs are tasks a bot does by itself, on a timetable. No cron to learn.", 2200);
+    await clickText("Add a scheduled job");
+    await caption("Pick a ready-made one to start from. You can change everything before saving.", 2400);
+    await clickText("Use Morning brief");
+    await sleep(900);
+    await caption("It is filled in for you. Change the time or the wording if you like.", 2200);
+    await clickText("Save job");
+    await waitFor("!document.body.innerText.includes('Save job')", 10000);
+    await sleep(600);
+    await caption("Saved. It runs on its own and posts the result into the chat.", 2600);
     await clickSel('[role="switch"]');
     await caption("Pause it any time with the switch. The file behind it stays yours to edit.", 2600);
     await caption("", 200);
@@ -190,18 +191,21 @@ const scenarios = {
     await caption("The Vault holds logins your bots can use without ever seeing the password.", 2200);
     await clickText("Vault");
     await sleep(600);
-    await clickText("Add an entry");
+    await clickText("New item ▾");
     await sleep(400);
+    await clickText("Login");
+    await sleep(500);
     await type("GitHub", 40);
-    await clickSel('input[placeholder="github.com"]');
+    await clickSel('input[placeholder="example.com"]');
     await type("github.com", 40);
     await clickSel('input[type="text"][autocomplete="off"]');
     await type("ghost@example.com", 30);
     await clickSel('input[type="password"]');
     await type("correct-horse-battery", 30);
-    await clickText("Save");
-    await waitFor(hasText("Login for github.com"), 10000);
-    await caption("The bot sees only the name. It can fill it on github.com, and only there, after you approve.", 3200);
+    await clickText("Save login");
+    await waitFor("!document.body.innerText.includes('Save login')", 10000);
+    await sleep(800);
+    await caption("A bot sees only the name. Once you give it access, it can fill this in on github.com only, and only after you approve.", 3200);
     await caption("", 200);
   },
   async "library"() {
@@ -214,8 +218,8 @@ const scenarios = {
     await clickText("Library", "[role=tab]");
     await waitFor(hasText("launch-plan.md"), 15000);
     await caption("Everything a bot makes or receives shows up in its Library.", 2400);
-    await clickText("Brain", "[role=tab]");
-    await caption("And its brain is plain files: who it is, what it remembers, what it does on a schedule.", 3000);
+    await clickText("Personality", "[role=tab]");
+    await caption("And its personality is plain files: who it is, what it remembers, what it does on a schedule.", 3000);
     await caption("", 200);
   },
   async "computer"() {

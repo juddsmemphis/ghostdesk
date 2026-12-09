@@ -12,17 +12,15 @@ It is an open source alternative to hosted agent products: your files, your mode
 
 ## See it work
 
-Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds each):
+Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds each). The replies in videos 2 and 3 come from a scripted stand-in model so they always come out the same; everything else is the app as it is:
 
 1. [First run](docs/videos/01-first-run.mp4): paste a key, and the ghost is listening.
 2. [Chat and approval](docs/videos/02-chat-approval.mp4): it asks before it changes anything.
 3. [A second bot, and bots talking](docs/videos/03-new-bot-team.mp4): create Scout, then `@default` from Scout's chat.
-4. [Scheduled jobs](docs/videos/04-routines.mp4): a task on a schedule, no cron to learn (recorded before the ready-made job gallery).
+4. [Scheduled jobs](docs/videos/04-routines.mp4): pick a ready-made job, a task on a schedule, no cron to learn.
 5. [The Vault](docs/videos/05-vault.mp4): a login the bot can use but never see.
 6. [Library](docs/videos/06-library.mp4): drop in a file, find everything the bot makes.
 7. [Its own computer](docs/videos/07-computer.mp4): wake it, watch it, take control.
-
-The videos were recorded on 2 December, before some screens were renamed (for example the Brain tab is now Personality). The pictures above show the current look.
 
 ## Features
 
