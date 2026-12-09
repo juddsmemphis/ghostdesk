@@ -16,8 +16,8 @@ export const MEDIA_TYPES: Record<string, [MediaKind, string]> = {
 };
 
 export const mediaModelId = () => {
-  const chosen = process.env.VISION_MODEL ?? getSetting("vision_model");
-  if (chosen === "off") return ""; // keep media without ever sending it anywhere
+  const chosen = (process.env.VISION_MODEL ?? getSetting("vision_model"))?.trim();
+  if (chosen !== undefined && (chosen === "" || chosen.toLowerCase() === "off")) return ""; // set but empty, or "off": keep media without sending it anywhere
   return chosen || (openrouterKey() ? "openrouter:google/gemini-3.1-flash-lite" : "");
 };
 
@@ -36,6 +36,7 @@ export async function describeMedia(kind: MediaKind, data: Buffer, mediaType: st
     model: model ?? resolveModel(id),
     messages: [{ role: "user", content: [{ type: "text", text: PROMPTS[kind] }, { type: "file", data, mediaType }] }],
     onError: ({ error }) => (failure = error),
+    abortSignal: AbortSignal.timeout(120_000),
   });
   try {
     return (await result.text).trim();

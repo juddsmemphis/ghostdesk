@@ -44,7 +44,7 @@ Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds
 
 Hosted agent products such as Grok Bot do a lot. Here is what GhostDesk does differently, and where it does not try to compete.
 
-1. **It runs on your machine.** Files, browser sessions, memory, chat history and the Vault stay on your disk. The only thing that leaves is the model call, to a provider you chose. Hosted agents run on their servers and keep your data there.
+1. **It runs on your machine.** Files, browser sessions, memory, chat history and the Vault stay on your disk. The only thing that leaves is the model call, to a provider you chose (and, for a picture, recording or video you keep in Knowledge, one call to describe it, which you can turn off). Hosted agents run on their servers and keep your data there.
 2. **It costs nothing to run.** Free and open source. You pay only for model usage, pay-as-you-go through OpenRouter, or nothing at all with local Ollama models. Hosted agents are a monthly subscription.
 3. **Any model, your pick.** Per bot and per routine: a cheap model for a nightly check, a strong one for research, a local one for anything private. Hosted agents pick for you.
 4. **Each bot has its own computer.** Its own Linux container, browser profile and files. Hosted agents typically run all your bots on one shared machine.
@@ -210,6 +210,7 @@ npm test            # uses temporary directories only, never ./bots or ./data
 
 - **"Docker offline" in the Computer tab:** start Docker Desktop (or the Docker daemon) and reload.
 - **No models in the dropdown:** set `OPENROUTER_API_KEY`, or start Ollama and pull a model.
+- **A picture or recording in Knowledge says "could not read the text":** the describing model is unavailable or was retired. Set `VISION_MODEL` to a current model that accepts images, audio and video, then keep the file again.
 - **Routines or Telegram do nothing:** they start with the server. Restart `npm run dev` after changing `.env`.
 - **Screen blank after a change:** press **Refresh Screen**.
 
