@@ -1,0 +1,90 @@
+import { randomBytes } from "node:crypto";
+
+/**
+ * The secret box: a one-time code (texted, emailed, from an authenticator) the user types into the chat card, not
+ * into the conversation. The value lives only in this process's memory: never in the database, the saved chat, the
+ * logs or the model's context. The bot gets a handle (`secret:<id>`) it can use once as a `fill` value in browse_web;
+ * the value is typed in for it and scrubbed from whatever the page echoes back. It expires, and a restart clears it.
+ * Like the Vault, this keeps the value out of the conversation, not out of code the bot runs inside its own computer.
+ */
+const WAIT_MS = 5 * 60_000; // how long the bot waits for the user to type it
+const KEEP_MS = 10 * 60_000; // how long a typed secret stays usable (covers the time to approve the fill)
+
+type Waiting = { bot: string; label: string; site?: string; done: (id: string | null) => void };
+type Held = { bot: string; value: string; site?: string; until: number };
+const g = globalThis as unknown as { __ghostSecrets?: { waiting: Map<string, Waiting>; held: Map<string, Held> } };
+const state = (g.__ghostSecrets ??= { waiting: new Map(), held: new Map() }); // survives hot reloads in dev
+const key = (bot: string, callId: string) => `${bot}:${callId}`;
+
+const sweep = () => {
+  const now = Date.now();
+  for (const [id, h] of state.held) if (h.until < now) state.held.delete(id);
+};
+
+/** The bot asks; resolves with a handle once the user submits, or null if they decline, give up, or the wait runs out. */
+export function requestSecret(bot: string, callId: string, ask: { label: string; site?: string }, opts: { signal?: AbortSignal; waitMs?: number } = {}): Promise<string | null> {
+  return new Promise((resolve) => {
+    const k = key(bot, callId);
+    const timer = setTimeout(() => finish(null), opts.waitMs ?? WAIT_MS);
+    const finish = (id: string | null) => {
+      clearTimeout(timer);
+      state.waiting.delete(k);
+      resolve(id);
+    };
+    state.waiting.set(k, { bot, label: ask.label, site: ask.site, done: finish });
+    opts.signal?.addEventListener("abort", () => finish(null), { once: true });
+  });
+}
+
+/** The user typed it. Returns false if nothing is waiting for it any more. */
+export function submitSecret(bot: string, callId: string, value: string, keepMs = KEEP_MS): boolean {
+  const w = state.waiting.get(key(bot, callId));
+  if (!w) return false;
+  sweep();
+  const id = randomBytes(6).toString("hex");
+  state.held.set(id, { bot, value, site: w.site, until: Date.now() + keepMs });
+  w.done(id);
+  return true;
+}
+
+/** The user chose not to. */
+export function declineSecret(bot: string, callId: string): boolean {
+  const w = state.waiting.get(key(bot, callId));
+  if (!w) return false;
+  w.done(null);
+  return true;
+}
+
+const REF = /^secret:([0-9a-f]{12})$/;
+export const usesSecret = (actions?: { value?: string }[]) => !!actions?.some((a) => REF.test(a.value ?? ""));
+
+/**
+ * Replace `secret:<id>` fill values with the typed value. One use: the secret is gone once it is resolved. It only
+ * resolves for the bot it was typed for, and, if the bot said which site it is for, only on that site.
+ */
+export function resolveSecretRefs<A extends { type?: string; value?: string; sites?: string[] }>(bot: string, url: string, actions: A[]): { actions: A[]; values: string[] } {
+  if (!usesSecret(actions)) return { actions, values: [] };
+  sweep();
+  const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  const values: string[] = [];
+  const used: string[] = [];
+  const out = actions.map((a) => {
+    const m = REF.exec(a.value ?? "");
+    if (!m) return a;
+    if (a.type !== "fill") throw new Error("a secret can only be used in a fill action");
+    const h = state.held.get(m[1]);
+    if (!h || h.bot !== bot) throw new Error("that secret has expired or was already used; ask the user for a new one");
+    if (h.site && host !== h.site && !host.endsWith("." + h.site)) throw new Error("that secret is for " + h.site + ", not " + host);
+    used.push(m[1]);
+    values.push(h.value);
+    return { ...a, value: h.value, sites: h.site ? [h.site] : a.sites };
+  });
+  for (const id of used) state.held.delete(id); // only once everything resolved, so a refused step does not burn it
+  return { actions: out, values };
+}
+
+/** For tests: forget everything. */
+export function clearSecrets() {
+  state.waiting.clear();
+  state.held.clear();
+}

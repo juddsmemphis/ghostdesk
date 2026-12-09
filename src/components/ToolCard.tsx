@@ -31,9 +31,10 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
       const actions = (i.actions as { type: string; selector: string; value?: string }[] | undefined) ?? [];
       const n = actions.filter((a) => a.type !== "fill").length;
       const vault = actions.some((a) => /^vault:/.test(a.value ?? ""));
-      const what = [vault && "fill in details from the Vault", n > 0 && (n === 1 ? "click or submit once" : `take ${n} actions`)].filter(Boolean).join(" and ");
+      const code = actions.some((a) => /^secret:/.test(a.value ?? ""));
+      const what = [vault && "fill in details from the Vault", code && "type the code you entered", n > 0 && (n === 1 ? "click or submit once" : `take ${n} actions`)].filter(Boolean).join(" and ");
       // Every step is listed so the user can see exactly what gets typed where before approving.
-      const steps = actions.map((a) => `${a.type} ${a.selector}${a.value ? (a.value.startsWith("vault:") ? ` ← ${a.value}` : ` = "${a.value.slice(0, 60)}"`) : ""}`);
+      const steps = actions.map((a) => `${a.type} ${a.selector}${a.value ? (a.value.startsWith("vault:") ? ` ← ${a.value}` : a.value.startsWith("secret:") ? " ← the code you entered" : ` = "${a.value.slice(0, 60)}"`) : ""}`);
       return { verb: what ? `Open ${host(String(i.url))} and ${what}` : `Open ${host(String(i.url))}`, detail: steps.length ? `${String(i.url)}\n${steps.join("\n")}` : String(i.url) };
     }
     case "remember":
@@ -54,6 +55,8 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
       return { verb: "Share with every bot", detail: String(i.note ?? "") };
     case "get_time":
       return { verb: "Check the time" };
+    case "ask_secret":
+      return { verb: "Needs a code from you", detail: String(i.label ?? "") };
     case "ask_bot":
       return { verb: `Ask ${String(i.bot ?? "another bot")}`, detail: String(i.message ?? "") };
     default:
@@ -61,16 +64,18 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
   }
 }
 
-export function ToolCard({ part, respond, bot }: { part: ToolPart; respond: (approvalId: string, approved: boolean) => void; bot: string }) {
+export function ToolCard({ part, respond, bot, botId }: { part: ToolPart; respond: (approvalId: string, approved: boolean) => void; bot: string; botId: string }) {
   const [open, setOpen] = useState(false);
   const name = part.type === "dynamic-tool" ? (part.toolName ?? "tool") : part.type.replace(/^tool-/, "");
   const { verb, detail } = describe(name, part.input);
+  const waitingForCode = name === "ask_secret" && (part.state === "input-available" || part.state === "input-streaming");
   const asking = part.state === "approval-requested" && !part.approval?.isAutomatic ? part.approval : undefined;
   const output = typeof part.output === "string" ? part.output : part.output === undefined ? "" : JSON.stringify(part.output, null, 2);
   const status =
     part.state === "output-denied" ? "Rejected" :
     part.state === "output-error" ? `Failed: ${part.errorText ?? ""}` :
     part.state === "output-available" ? "Done" :
+    waitingForCode ? "Waiting for you" :
     asking ? "Needs your approval" :
     part.state === "approval-responded" ? (part.approval?.approved ? "Approved" : "Rejected") : "Working…";
 
@@ -81,6 +86,7 @@ export function ToolCard({ part, respond, bot }: { part: ToolPart; respond: (app
         <span className={`ml-auto shrink-0 text-[12px] ${asking ? "rounded-full bg-[#222a10] px-2 py-0.5 font-medium text-accent" : part.state === "output-error" ? "text-negative" : "text-faint"}`}>{status}</span>
       </div>
       {detail && <p className={`mt-1 whitespace-pre-line break-words ${name === "run_bash" || name === "browse_web" ? "font-mono text-[13px]" : ""} text-muted`}>{detail}</p>}
+      {waitingForCode && part.state === "input-available" && <SecretBox bot={botId} botName={bot} toolCallId={part.toolCallId} />}
       {asking && (
         <div className="mt-3 flex items-center gap-2">
           <button onClick={() => respond(asking.id, true)} className="btn-primary h-8">
@@ -101,5 +107,41 @@ export function ToolCard({ part, respond, bot }: { part: ToolPart; respond: (app
         </div>
       )}
     </div>
+  );
+}
+
+/** A private box for a one-time code. It goes straight to the server's memory, not through the chat, so the bot never sees it. */
+function SecretBox({ bot, botName, toolCallId }: { bot: string; botName: string; toolCallId: string }) {
+  const [value, setValue] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "declined">("idle");
+  const [err, setErr] = useState("");
+  const post = async (body: object) => {
+    setState("sending"), setErr("");
+    const res = await fetch(`/api/secret?bot=${bot}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ toolCallId, ...body }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return (setState("idle"), setErr(data.error ?? "Could not send"));
+    setState("sent");
+  };
+  if (state === "sent" || state === "declined") return <p className="mt-2 text-[13px] text-muted">{state === "sent" ? "Sent. It is used once and then forgotten." : "Not sent."}</p>;
+  return (
+    <form
+      className="mt-3 space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim()) post({ value });
+      }}
+    >
+      <input type="password" value={value} onChange={(e) => setValue(e.target.value)} autoFocus autoComplete="off" aria-label="Code" placeholder="Type the code here" className="field" />
+      <p className="text-[12px] text-faint">{botName} cannot see what you type here. It is kept in memory only, used once, and gone after a few minutes.</p>
+      {err && <p className="text-[13px] text-negative">{err}</p>}
+      <div className="flex gap-2">
+        <button disabled={!value.trim() || state === "sending"} className="btn-primary h-8">
+          Send privately
+        </button>
+        <button type="button" onClick={() => (post({ decline: true }), setState("declined"))} className="btn-secondary h-8">
+          I can&apos;t do this
+        </button>
+      </div>
+    </form>
   );
 }

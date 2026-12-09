@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     // Routines and Telegram approvals reuse the model you chose; the free default is not pinned, so it can move on when a free model is retired.
     setSetting(`model:${bot}`, model === (await defaultModelId()) ? "" : model);
     // shortcut: messages are trusted as sent (single local user); approvals are HMAC-signed. Add validateUIMessages if this is ever exposed.
-    return createUIMessageStreamResponse({ stream: await startRun(bot, messages, llm) });
+    return createUIMessageStreamResponse({ stream: await startRun(bot, messages, llm, 0, true) });
   } catch (e) {
     return fail(e);
   }

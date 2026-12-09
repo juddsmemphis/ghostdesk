@@ -33,8 +33,8 @@ export function instructionsFor(bot: string): string {
  * One model run for a bot: streams UI chunks, and when it ends merges the result into the saved chat and
  * forwards any pending approval cards to Telegram. Used by the chat route, routines and Telegram approvals.
  */
-export async function startRun(bot: string, messages: UIMessage[], model: LanguageModel, askDepth = 0) {
-  const tools = { ...(await mcpTools(bot)), ...makeTools(bot, askDepth) }; // built-ins win: a server tool may never take a built-in name and its approval rule
+export async function startRun(bot: string, messages: UIMessage[], model: LanguageModel, askDepth = 0, watched = false) {
+  const tools = { ...(await mcpTools(bot)), ...makeTools(bot, askDepth, undefined, watched) }; // built-ins win: a server tool may never take a built-in name and its approval rule
   const result = streamText({
     model,
     instructions: instructionsFor(bot),

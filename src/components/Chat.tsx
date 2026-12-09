@@ -181,7 +181,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
                     </div>
                   )
                 ) : p.type.startsWith("tool-") || p.type === "dynamic-tool" ? (
-                  <ToolCard key={i} part={p as unknown as ToolPart} bot={botName(bot)} respond={(id, approved) => addToolApprovalResponse({ id, approved })} />
+                  <ToolCard key={i} part={p as unknown as ToolPart} bot={botName(bot)} botId={bot} respond={(id, approved) => addToolApprovalResponse({ id, approved })} />
                 ) : null,
               )}
             </div>

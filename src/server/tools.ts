@@ -6,13 +6,14 @@ import { ask } from "./ask";
 import { appendMemory, appendTeam, botExists, listBots } from "./brain";
 import { exec } from "./computer";
 import { addKnowledgeFromWorkspace, addKnowledgeUrl, archiveMemory, READ_MAX, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
-import { resolveVaultRefs, scrubValues, usesVault } from "./vault";
+import { requestSecret, resolveSecretRefs, usesSecret } from "./secrets";
+import { normaliseSite, resolveVaultRefs, scrubValues, usesVault } from "./vault";
 import { webRead, webSearch } from "./web";
 
 type Gate<I> = boolean | ((input: I) => boolean);
 const gates = new Map<string, Gate<never>>();
 /** Every tool defined here. Anything else the model can call comes from a connected MCP server and always asks. */
-export const BUILTIN_TOOL_NAMES = new Set(["get_time", "remember", "share", "kb_search", "kb_read", "kb_add", "kb_remove", "web_search", "web_read", "run_bash", "browse_web", "ask_bot"]);
+export const BUILTIN_TOOL_NAMES = new Set(["get_time", "remember", "share", "kb_search", "kb_read", "kb_add", "kb_remove", "web_search", "web_read", "run_bash", "browse_web", "ask_bot", "ask_secret"]);
 const builtin = BUILTIN_TOOL_NAMES;
 
 /**
@@ -21,7 +22,7 @@ const builtin = BUILTIN_TOOL_NAMES;
  */
 function define<I>(
   name: string,
-  d: { description: string; inputSchema: z.ZodType<I>; requiresApproval?: Gate<I>; execute: (input: I) => Promise<string> },
+  d: { description: string; inputSchema: z.ZodType<I>; requiresApproval?: Gate<I>; execute: (input: I, ctx: { toolCallId: string; abortSignal?: AbortSignal }) => Promise<string> },
 ) {
   builtin.add(name);
   if (d.requiresApproval) gates.set(name, d.requiresApproval as Gate<never>);
@@ -51,7 +52,7 @@ const browseInput = z.object({
 /** The in-container browser script, read from the repo so every bot computer runs the current version. */
 const browseScript = () => fs.readFileSync(path.join(process.cwd(), "docker/bot-computer/browse.js"), "utf8");
 
-export const browseNeedsApproval = (i: z.infer<typeof browseInput>) => !!i.actions?.some((a) => a.type !== "fill") || usesVault(i.actions);
+export const browseNeedsApproval = (i: z.infer<typeof browseInput>) => !!i.actions?.some((a) => a.type !== "fill") || usesVault(i.actions) || usesSecret(i.actions);
 
 /** A bot may ask another bot, which may ask a third; after that the chain stops so two bots cannot loop forever. */
 export const MAX_ASK_DEPTH = 2;
@@ -59,7 +60,20 @@ export const MAX_ASK_DEPTH = 2;
 export const MAX_ASKS_PER_RUN = 3;
 
 /** Tools are built per bot (and per run), so memory and the container always belong to the bot that is running. */
-export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
+/** `watched`: a person is in the desk chat right now, so a bot may ask them to type a one-time code (ask_secret). Routines and Telegram runs have nobody to ask. */
+export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }, watched = false) => ({
+  ...(watched && {
+    ask_secret: define("ask_secret", {
+      description:
+        "Ask the user to type a one-time code or other secret you must not see: a texted or emailed verification code, a 2FA or authenticator code, a PIN. Never ask for these in the chat. They type it into a private box; you get a handle like secret:<id>, valid for one use, and you use it as the value of a `fill` action in browse_web (the real code is typed in for you). Say what it is for in `label`; give `site` (for example github.com) so it can only be typed there.",
+      inputSchema: z.object({ label: z.string().min(1).max(120).describe("What the user is asked for, e.g. 'the 6-digit code texted to your phone'"), site: z.string().max(100).optional() }),
+      execute: async (input, ctx) => {
+        const site = input.site ? normaliseSite(input.site) : undefined;
+        const id = await requestSecret(bot, ctx.toolCallId, { label: input.label, site }, { signal: ctx.abortSignal });
+        return id ? `The user entered it. Use secret:${id} as the value of a fill action in browse_web. It works once and expires in about 10 minutes.` : "The user did not provide it (declined or no answer). Do not ask again unless they tell you to.";
+      },
+    }),
+  }),
   get_time: define("get_time", {
     description: "Get the current date and time on this machine.",
     inputSchema: z.object({}),
@@ -148,6 +162,11 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
       try {
         if (actions && usesVault(actions)) {
           ({ actions, values } = resolveVaultRefs(bot, input.url, actions)); // real values go to the browser only, never into the model's context
+        }
+        if (actions && usesSecret(actions)) {
+          const s = resolveSecretRefs(bot, input.url, actions);
+          actions = s.actions;
+          values = [...values, ...s.values];
         }
       } catch (e) {
         return `Vault: ${(e as Error).message}`;
