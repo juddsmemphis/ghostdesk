@@ -8,7 +8,7 @@ import { setSetting } from "./db";
 import { asEffort, effortOptions, reasoningOption } from "./models";
 import { drain, startRun } from "./runner";
 
-test("asEffort accepts only low, medium and high", () => {
+test("asEffort accepts only low, medium, high, on and off", () => {
   assert.equal(asEffort("high"), "high");
   assert.equal(asEffort("medium"), "medium");
   assert.equal(asEffort("on"), "on");
@@ -21,6 +21,8 @@ test("asEffort accepts only low, medium and high", () => {
 function spy() {
   const seen: unknown[] = [];
   const model = new MockLanguageModelV4({
+    provider: "openrouter.chat",
+    modelId: "vendor/thinker",
     doStream: async (options) => {
       seen.push((options as { providerOptions?: unknown }).providerOptions);
       const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 1, text: 1, reasoning: undefined } };
@@ -32,8 +34,10 @@ function spy() {
 }
 const user = [{ id: "u", role: "user" as const, parts: [{ type: "text" as const, text: "hello" }] }];
 
-test("a bot's chosen effort reaches the model as an OpenRouter reasoning option, and nothing is sent when unset", async () => {
+test("a bot's chosen effort reaches the model as an OpenRouter reasoning option only if that model offers it, and nothing is sent when unset", async () => {
   createBot("eff");
+  // As if OpenRouter listed vendor/thinker with high, medium and none (the real catalog is never fetched in tests).
+  (globalThis as unknown as { __orCatalog: object }).__orCatalog = { "https://openrouter.ai/api/v1/models": { at: Date.now(), ids: new Set(["vendor/thinker"]), reasoning: new Map([["vendor/thinker", { supported_efforts: ["high", "medium", "none"] }]]) } };
   const none = spy();
   await drain(await startRun("eff", user, none.model));
   assert.equal(none.seen[0] === undefined || JSON.stringify(none.seen[0]) === "{}", true);
@@ -42,6 +46,11 @@ test("a bot's chosen effort reaches the model as an OpenRouter reasoning option,
   const high = spy();
   await drain(await startRun("eff", user, high.model));
   assert.deepEqual(high.seen[0], { openrouter: { reasoning: { effort: "high" } } });
+
+  setSetting("effort:eff", "low"); // not one of this model's levels
+  const unoffered = spy();
+  await drain(await startRun("eff", user, unoffered.model));
+  assert.equal(unoffered.seen[0] === undefined || JSON.stringify(unoffered.seen[0]) === "{}", true);
 
   setSetting("effort:eff", "bogus");
   const bad = spy();

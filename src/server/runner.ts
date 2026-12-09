@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { convertToModelMessages, generateId, isStepCount, streamText, toUIMessageStream, type LanguageModel, type UIMessage } from "ai";
 import { listBots, readProtocol, requireBot, systemPrompt } from "./brain";
 import { getSetting, loadChat, mergeChat, setSetting } from "./db";
-import { asEffort, defaultModelId, reasoningOption, resolveModel } from "./models";
+import { asEffort, defaultModelId, offeredEffort, reasoningOption, resolveModel } from "./models";
 import { notifyPending } from "./telegram";
 import { makeTools, toolApproval } from "./tools";
 import { knowledgePrompt } from "./knowledge";
@@ -41,7 +41,9 @@ export function instructionsFor(bot: string): string {
  */
 export async function startRun(bot: string, messages: UIMessage[], model: LanguageModel, askDepth = 0, watched = false) {
   const tools = { ...(await mcpTools(bot)), ...makeTools(bot, askDepth, undefined, watched) }; // built-ins win: a server tool may never take a built-in name and its approval rule
-  const effort = asEffort(getSetting(`effort:${bot}`));
+  // The bot's saved choice only goes to an OpenRouter model that offers it: a routine or a changed default may run another model.
+  const saved = asEffort(getSetting(`effort:${bot}`));
+  const effort = saved && typeof model !== "string" && String(model.provider).startsWith("openrouter") && (await offeredEffort(model.modelId)).includes(saved) ? saved : "";
   const result = streamText({
     model,
     instructions: instructionsFor(bot),

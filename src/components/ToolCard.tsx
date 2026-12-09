@@ -66,19 +66,23 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
 
 const isWeb = (p: ToolPart) => p.type === "tool-web_search" || p.type === "tool-web_read";
 
-/** Runs of two or more back-to-back web look-ups in one reply: where each run starts, and every index a run covers. */
+/** Step markers and the model's reasoning sit between look-ups made in different steps and show nothing, so they do not break a run. */
+const invisible = (p: ToolPart) => p.type === "step-start" || p.type === "reasoning";
+
+/** Runs of two or more web look-ups in one reply with nothing visible between them: the look-ups of each run, where it starts, and every index it covers. */
 export function webRuns(parts: ToolPart[]) {
   const starts = new Map<number, ToolPart[]>();
   const covered = new Set<number>();
   for (let i = 0; i < parts.length; i++) {
     if (!isWeb(parts[i])) continue;
-    let j = i;
-    while (j + 1 < parts.length && isWeb(parts[j + 1])) j++;
-    if (j > i) {
-      starts.set(i, parts.slice(i, j + 1));
-      for (let k = i; k <= j; k++) covered.add(k);
+    let last = i;
+    for (let k = i + 1; k < parts.length && (isWeb(parts[k]) || invisible(parts[k])); k++) if (isWeb(parts[k])) last = k;
+    const run = parts.slice(i, last + 1).filter(isWeb);
+    if (run.length > 1) {
+      starts.set(i, run);
+      for (let k = i; k <= last; k++) covered.add(k);
     }
-    i = j;
+    i = last;
   }
   return { starts, covered };
 }
@@ -95,9 +99,9 @@ export function WebSteps({ parts, card }: { parts: ToolPart[]; card: (p: ToolPar
     <div className="max-w-xl rounded-2xl bg-surface px-4 py-3 text-[14px]">
       <div className="flex items-center gap-2">
         <span className="font-medium">Looked it up on the web</span>
-        <span className="ml-auto shrink-0 text-[12px] text-faint">{running ? "Working…" : failed ? `${what} · ${failed} failed` : what}</span>
+        <span className={`ml-auto shrink-0 text-[12px] ${failed ? "text-negative" : "text-faint"}`}>{running ? "Working…" : failed ? `${what} · ${failed} failed` : what}</span>
       </div>
-      <button onClick={() => setOpen(!open)} className="mt-1 text-[12px] text-faint hover:text-muted">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="mt-1 text-[12px] text-faint hover:text-muted">
         {open ? "Hide steps" : "Show steps"}
       </button>
       {open && <div className="mt-2 space-y-2">{parts.map((p) => card(p))}</div>}

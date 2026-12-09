@@ -15,6 +15,14 @@ test("two or more back-to-back web look-ups fold into one run; a single one, or 
   assert.deepEqual([...covered].sort(), [0, 1, 2, 6, 7]); // the lone read at index 4 stays its own card
 });
 
+test("look-ups made in different steps still fold: step markers and reasoning between them do not break a run, text does", () => {
+  const parts = [{ type: "step-start" }, part("tool-web_search"), { type: "step-start" }, part("tool-web_read"), { type: "reasoning" }, { type: "step-start" }, part("tool-web_read"), { type: "step-start" }, { type: "text" }, part("tool-web_search")] as ToolPart[];
+  const { starts, covered } = webRuns(parts);
+  assert.deepEqual([...starts.keys()], [1]);
+  assert.equal(starts.get(1)!.length, 3);
+  assert.deepEqual([...covered].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6]); // the lone search after the text stays a card
+});
+
 test("the standing web rule asks for one search and one or two pages, not a pile of searches", () => {
   assert.match(WEB_RULES, /one search/i);
   assert.match(WEB_RULES, /never repeat a search/i);

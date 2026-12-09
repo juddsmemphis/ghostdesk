@@ -85,6 +85,9 @@ async function catalog(url: string): Promise<Set<string> | null> {
   return all[url].ids;
 }
 export const openrouterCatalog = () => catalog("https://openrouter.ai/api/v1/models");
+/** The choices a given OpenRouter model (by its bare id) offers right now; empty when unknown. */
+export const offeredEffort = async (modelId: string) => effortOptions((await reasoningModels()).get(modelId));
+
 /** What each OpenRouter model says about its reasoning (empty when the catalog is unreachable: then the control is simply not offered). */
 const reasoningModels = async () => (await openrouterCatalog(), g.__orCatalog?.["https://openrouter.ai/api/v1/models"]?.reasoning ?? new Map<string, ReasoningInfo>());
 const embeddingCatalog = () => catalog("https://openrouter.ai/api/v1/embeddings/models");
