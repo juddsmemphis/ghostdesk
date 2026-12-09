@@ -24,7 +24,7 @@ export async function ask(bot: string, text: string, model?: LanguageModel, askD
   requireBot(bot);
   const user: UIMessage = { id: generateId(), role: "user", parts: [{ type: "text", text }] };
   mergeChat(bot, [user]);
-  const modelId = model ? "" : (getSetting(`model:${bot}`) ?? (await defaultModelId()));
+  const modelId = model ? "" : getSetting(`model:${bot}`) || (await defaultModelId());
   if (!model && !modelId) throw new Error("No model available: add an OpenRouter key in GhostDesk or start Ollama");
   await drain(await startRun(bot, loadChat(bot).messages, model ?? resolveModel(modelId!), askDepth));
   return lastReply(bot);

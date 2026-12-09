@@ -1,7 +1,7 @@
 import { createUIMessageStreamResponse, type UIMessage } from "ai";
 import { fail, botOf } from "@/server/http";
 import { getSetting, loadChat, saveChat, setSetting } from "@/server/db";
-import { resolveModel } from "@/server/models";
+import { defaultModelId, resolveModel } from "@/server/models";
 import { startRun } from "@/server/runner";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,8 @@ export async function POST(req: Request) {
     const bot = botOf(req);
     const { messages, model } = (await req.json()) as { messages: UIMessage[]; model: string };
     const llm = resolveModel(model ?? "");
-    setSetting(`model:${bot}`, model); // routines and Telegram approvals reuse the model you last chose
+    // Routines and Telegram approvals reuse the model you chose; the free default is not pinned, so it can move on when a free model is retired.
+    setSetting(`model:${bot}`, model === (await defaultModelId()) ? "" : model);
     // shortcut: messages are trusted as sent (single local user); approvals are HMAC-signed. Add validateUIMessages if this is ever exposed.
     return createUIMessageStreamResponse({ stream: await startRun(bot, messages, llm) });
   } catch (e) {

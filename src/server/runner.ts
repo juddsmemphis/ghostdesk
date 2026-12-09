@@ -81,7 +81,7 @@ export function answerPending(approvalId: string, approved: boolean): string | n
 
 /** Let a bot carry on from its saved chat after an approval was answered (the model last used for it, else the default). */
 export async function continueRun(bot: string) {
-  const modelId = getSetting(`model:${bot}`) ?? (await defaultModelId());
+  const modelId = getSetting(`model:${bot}`) || (await defaultModelId());
   if (!modelId) throw new Error("No model available: add an OpenRouter key in GhostDesk or start Ollama");
   await drain(await startRun(requireBot(bot), loadChat(bot).messages, resolveModel(modelId)));
 }

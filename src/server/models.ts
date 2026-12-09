@@ -30,19 +30,20 @@ const PAID_MEDIA_FALLBACK = "google/gemini-3.1-flash-lite";
 
 const PAID_SUGGESTIONS = ["openrouter/auto", "anthropic/claude-sonnet-4.5", "openai/gpt-4.1", "google/gemini-3.1-flash-lite"];
 
-const g = globalThis as unknown as { __orCatalog?: { at: number; ids: Set<string> } };
+const g = globalThis as unknown as { __orCatalog?: { at: number; ids: Set<string> | null } };
 
-/** The ids OpenRouter offers right now (cached for an hour); null when the list cannot be fetched. */
+/** The ids OpenRouter offers right now (cached for an hour; a failed fetch is remembered for five minutes); null when unknown. */
 export async function openrouterCatalog(): Promise<Set<string> | null> {
-  if (g.__orCatalog && Date.now() - g.__orCatalog.at < 3_600_000) return g.__orCatalog.ids;
+  const c = g.__orCatalog;
+  if (c && Date.now() - c.at < (c.ids ? 3_600_000 : 300_000)) return c.ids;
   try {
     const res = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(4000) });
     const { data } = (await res.json()) as { data: { id: string }[] };
     g.__orCatalog = { at: Date.now(), ids: new Set(data.map((m) => m.id)) };
-    return g.__orCatalog.ids;
   } catch {
-    return null;
+    g.__orCatalog = { at: Date.now(), ids: null };
   }
+  return g.__orCatalog.ids;
 }
 
 const firstOffered = async (prefs: string[], fallback: string) => {

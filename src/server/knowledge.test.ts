@@ -12,6 +12,9 @@ test("web pages on the machine itself or its network cannot be kept, not even th
   for (const u of ["http://localhost:3000/api/vault", "http://app.localhost/", "http://127.0.0.1:11434/", "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://192.168.1.1/", "http://10.0.0.5/", "http://172.20.0.1/", "http://169.254.169.254/latest", "ftp://example.com/x"]) {
     await assert.rejects(addKnowledgeUrl("fetcher", u), /cannot be kept|Only http/);
   }
+  // A public-looking name that resolves to the machine is refused too.
+  const toLoopback = (async () => [{ address: "127.0.0.1", family: 4 }]) as unknown as typeof import("node:dns/promises").lookup;
+  await assert.rejects(addKnowledgeUrl("fetcher", "https://127.0.0.1.nip.io/x", false, async () => new Response("x"), toLoopback), /cannot be kept/);
   // A public page that bounces to the machine: refused at the hop, and nothing is fetched from the local address.
   const seen: string[] = [];
   const bouncing: typeof fetch = async (input) => {
