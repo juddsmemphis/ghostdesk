@@ -17,15 +17,17 @@ Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds
 1. [First run](docs/videos/01-first-run.mp4): paste a key, and the ghost is listening.
 2. [Chat and approval](docs/videos/02-chat-approval.mp4): it asks before it changes anything.
 3. [A second bot, and bots talking](docs/videos/03-new-bot-team.mp4): create Scout, then `@default` from Scout's chat.
-4. [Routines](docs/videos/04-routines.mp4): a task on a schedule, no cron to learn.
+4. [Scheduled jobs](docs/videos/04-routines.mp4): a task on a schedule, no cron to learn (recorded before the ready-made job gallery).
 5. [The Vault](docs/videos/05-vault.mp4): a login the bot can use but never see.
 6. [Library](docs/videos/06-library.mp4): drop in a file, find everything the bot makes.
 7. [Its own computer](docs/videos/07-computer.mp4): wake it, watch it, take control.
 
+The videos were recorded on 2 December, before some screens were renamed (for example the Brain tab is now Personality). The pictures above show the current look.
+
 ## Features
 
 - **Isolated bot computers.** Every bot gets its own Docker container: Ubuntu 24.04 with Python, Node.js and Chromium, running a full desktop. The bot's shell and browser tools run inside it, with only `bots/<id>/workspace/` shared with your disk.
-- **Live screen with takeover.** Watch the bot work through an embedded noVNC view. Click **Take Control** to use the mouse and keyboard yourself (for example to sign in to a site with 2FA), then **Hand Back**. The bot reuses that logged-in browser session.
+- **Live screen with takeover.** Watch the bot work through an embedded noVNC view. Click **Take control** to use the mouse and keyboard yourself (for example to sign in to a site with 2FA), then **Hand back**. The bot reuses that logged-in browser session.
 - **Snapshot and rewind.** Save the computer's state (installed packages, browser profile) and restore it later.
 - **Knowledge that is never forgotten.** Each bot has a permanent filing cabinet (Library tab): drop in PDFs, Word and PowerPoint files, web pages, Markdown, pictures, recordings, videos, anything. Originals are kept word for word in `bots/<id>/kb/`, their text is indexed with full-text search and, when an embedding model is available, by meaning as well (so "bill due" finds "the invoice is due"), and the bot pulls exact passages with `kb_search` and `kb_read` instead of recalling a summary. Pictures are described and their text read out, recordings and videos transcribed, by a model that can see and hear (the best free one on OpenRouter by default; `VISION_MODEL` to choose another, or `off`). That means a picture, recording or video you keep is sent once to that model's provider. Meaning search works the same way: when an embedding model is on (by default the best free one on OpenRouter, whenever an OpenRouter key is set), the text of every passage you keep is sent to that provider when you keep it, documents and web pages included; anything kept earlier is sent once at the next start, and each `kb_search` query is sent too. Free models on OpenRouter may log prompts under OpenRouter's data policy, so for private material choose a paid model with `DEFAULT_MODEL`, `VISION_MODEL` and `EMBED_MODEL`, or a local Ollama model (`EMBED_MODEL=off` keeps exact search only, and no passage text is sent for indexing). The bot cannot change the cabinet by itself; "keep this page" or "forget that file" in the chat goes through an approval card. `MEMORY.md` never gets summarised either: when it grows past about 6,000 characters, the oldest notes the bot saved move word for word into the cabinet as `memory-archive-<month>.md`, where `kb_search` still finds them; anything you wrote in the file yourself stays.
 - **Markdown brain.** `SOUL.md` (personality and rules), `MEMORY.md` (persistent notes) and `ROUTINES.md` (scheduled tasks) are ordinary files. Edit them in the web UI or in any editor; changes apply to the very next message and show up live in the UI.
@@ -91,7 +93,7 @@ npm run dev
 
 On Windows you can instead right-click `start-ghostdesk.ps1` and choose **Run with PowerShell** (or run `powershell -ExecutionPolicy Bypass -File .\start-ghostdesk.ps1`): it checks Docker, builds once, starts the production server and opens the browser.
 
-Open <http://localhost:3000>, pick a model in the header and say hello. To keep GhostDesk in your taskbar as its own window, use your browser's **Install app** option on that page (the icon at the right end of the address bar in Chrome and Edge). To give the bot a computer, open the **Computer** tab and press **Start Computer**. The first start builds the image (about 700 MB, several minutes); later starts take seconds.
+Open <http://localhost:3000>, pick a model in the header and say hello. To keep GhostDesk in your taskbar as its own window, use your browser's **Install app** option on that page (the icon at the right end of the address bar in Chrome and Edge). To give the bot a computer, find **Its computer** on the Activity tab on the right and press **Wake up**. The first start builds the image (about 700 MB, several minutes); later starts take seconds.
 
 ## Using it
 
@@ -103,8 +105,9 @@ New to it? A new bot opens with a **Getting started** card: say hello, teach it 
 
 | Where | What you do |
 | --- | --- |
-| Chat header | Switch or create bots (**+**), choose the model, clear the chat |
-| **Computer** tab | Start / Stop, Take Control / Hand Back, Refresh Screen, Snapshot, Rewind |
+| Left list | Switch bots, or make one with **New bot** (the **+** in the message box attaches files) |
+| Chat header | Choose the model, clear the chat |
+| **Its computer** (Activity tab), then **Open screen** | Wake up / Put to sleep, Take control / Hand back, Refresh, Snapshot, Rewind |
 | **Personality** tab (called Brain in the code) | Edit `SOUL.md`, `MEMORY.md`, `ROUTINES.md`, the shared `TEAM.md` and the shared `PROTOCOL.md` (with an on/off switch per bot); the "Scheduled jobs" section on the Activity tab shows what is scheduled and any errors |
 | Chat | Approve or Reject tool calls that ask first |
 
@@ -192,7 +195,7 @@ Copy `.env.example` to `.env`. Everything is optional.
 - **Local, single user, no login.** The server listens only on your own machine, and refuses requests that arrive under any other hostname, except a POST to a trigger address (see [Triggers](#triggers)). Do not put a login-less proxy in front of it that rewrites the Host header.
 - **Approvals are signed by the server**, so a tampered browser cannot fake an Approve. `run_bash` asks unless the command is plainly read-only (a short allowlist; chaining, redirects and substitutions always ask). `browse_web` asks before clicks, key presses and form submits.
 - **The bot computer is isolated, not hardened.** It is a container with limited memory and process count, a desktop reachable only on `127.0.0.1`, and one shared folder (`bots/<id>/workspace/`, writable by the bot). It has normal outbound internet access and runs as root inside the container, so treat what you let it browse and run accordingly.
-- **Take Control's view-only mode is a client-side flag**: fine for one local user, not a security boundary.
+- **Take control's view-only mode is a client-side flag**: fine for one local user, not a security boundary.
 - Your bots, memory, chats and database live in `bots/` and `data/`, which are git-ignored. Never commit them.
 
 ## Project layout
@@ -224,11 +227,11 @@ npm test            # uses temporary directories only, never ./bots or ./data
 
 ## Troubleshooting
 
-- **"Docker offline" in the Computer tab:** start Docker Desktop (or the Docker daemon) and reload.
+- **"Docker is off" on the computer card:** start Docker Desktop (or the Docker daemon) and reload.
 - **No models in the dropdown:** set `OPENROUTER_API_KEY`, or start Ollama and pull a model.
 - **A picture or recording in Knowledge says "could not read the text":** the describing model is unavailable or was retired. Set `VISION_MODEL` to a current model that accepts images, audio and video, then keep the file again.
 - **Routines or Telegram do nothing:** they start with the server. Restart `npm run dev` after changing `.env`.
-- **Screen blank after a change:** press **Refresh Screen**.
+- **Screen blank after a change:** press **Refresh**.
 
 ## License
 
