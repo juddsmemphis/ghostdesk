@@ -2,7 +2,7 @@
 
 **A self-hosted AI teammate that has its own computer.**
 
-![GhostDesk: chat on the left, the bot's live Linux desktop with Chrome on the right](docs/screenshot.png)
+![GhostDesk: your bots on the left, the chat in the middle, and the open bot's scheduled jobs, triggers and connected apps on the right](docs/screenshot.png)
 
 GhostDesk runs persistent bots on your machine. Each bot has its personality and memory in plain Markdown files, its own isolated Linux desktop with a real browser, and a rule that it asks you before it does anything risky. You can watch its screen live, take over the mouse to log in by hand, and rewind the whole computer if something goes wrong.
 
@@ -94,6 +94,10 @@ Open <http://localhost:3000>, pick a model in the header and say hello. To keep 
 ## Using it
 
 New to it? A new bot opens with a **Getting started** card: say hello, teach it one thing, connect an app, give it a scheduled job. Each step ticks itself when you do it. **Help** (bottom left) answers what each part is, why it asked you, what it can see and how to stop it. The panel sections use plain names, with the technical name beside them: Scheduled jobs (Routines), When something happens (Triggers), Connected apps (Connections), Documents it keeps for good (Knowledge), Its files (Workspace), and the Personality tab (Brain in the code). **Add a scheduled job** starts from ready-made jobs such as a morning brief or an email check.
+
+![The Getting started card on a new bot: say hello, teach it one thing, connect an app, give it a scheduled job](docs/getting-started.png)
+
+![Add a scheduled job opens ready-made jobs; ones that need an app say so and offer Connect](docs/recipes.png)
 
 | Where | What you do |
 | --- | --- |

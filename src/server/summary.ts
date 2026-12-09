@@ -6,7 +6,7 @@ import { isToolPart, toolNameOf } from "./parts";
 export type BotSummary = { id: string; updatedAt: number; preview: string; pending: boolean };
 
 const textOf = (m: UIMessage) =>
-  m.parts.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join(" ").replace(/\s+/g, " ").trim();
+  m.parts.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join(" ").replace(/[*`#]/g, "").replace(/\s+/g, " ").trim(); // plain text for the list: no markdown marks
 
 /** What the bot rail shows for each bot: its latest line and whether it is waiting on an approval. */
 export function botSummaries(): BotSummary[] {
