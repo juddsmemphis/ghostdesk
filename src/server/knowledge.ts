@@ -345,32 +345,41 @@ const MEMORY_KEEP = 3000;
 export const MEMORY_NOTE = "Older notes live in Knowledge as memory-archive-*.md; kb_search finds them word for word.";
 
 /**
- * MEMORY.md rides along in every prompt, so it cannot grow forever. Past MEMORY_MAX characters the oldest notes
- * (lines starting "- ") move word for word into Knowledge, as memory-archive-<month>.md, until the file is back under
- * MEMORY_KEEP. Nothing is summarised; headings and your own prose stay put. Returns the archive's name, or null.
+ * MEMORY.md rides along in every prompt, so it cannot grow forever. Past MEMORY_MAX characters the oldest dated notes
+ * (the lines `remember` writes) move word for word into Knowledge, as memory-archive-<month>.md, until the file is back
+ * under MEMORY_KEEP. Nothing is summarised; headings, your own prose and your own bullets stay put. Returns the archive's name, or null.
  */
+const NOTE_LINE = /^- \d{4}-\d{2}-\d{2}: /; // what appendMemory writes; bullets you wrote by hand never move
+const archiving = new Set<string>();
 export async function archiveMemory(bot: string): Promise<string | null> {
   const cur = readBrain(bot, "MEMORY.md");
-  if (cur.length <= MEMORY_MAX) return null;
-  const keep: string[] = [];
-  const moved: string[] = [];
-  let size = cur.length;
-  for (const line of cur.split("\n")) {
-    if (size > MEMORY_KEEP && line.startsWith("- ")) (moved.push(line), (size -= line.length + 1));
-    else keep.push(line);
+  if (cur.length <= MEMORY_MAX || archiving.has(bot)) return null;
+  archiving.add(bot);
+  try {
+    const moved: string[] = [];
+    let size = cur.length;
+    for (const line of cur.split("\n")) if (size > MEMORY_KEEP && NOTE_LINE.test(line)) (moved.push(line), (size -= line.length + 1));
+    if (moved.length === 0) return null;
+    const month = new Date().toISOString().slice(0, 7);
+    const name = `memory-archive-${month}.md`;
+    const file = path.join(kbDir(bot), name);
+    const prior = fs.existsSync(file) ? fs.readFileSync(file, "utf8").replace(/\n*$/, "\n\n") : `# Memory archive, ${month}\n\nNotes moved here word for word from MEMORY.md when it grew long.\n\n`;
+    await addKnowledge(bot, name, Buffer.from(prior + moved.join("\n\n") + "\n"), true); // a note per paragraph, so passages split between notes
+    // Re-read now: a note saved while the archive was being written must survive, so only the moved lines are taken out.
+    const left = [...moved];
+    const keep = readBrain(bot, "MEMORY.md").split("\n").filter((l) => {
+      const i = left.indexOf(l);
+      return i === -1 || (left.splice(i, 1), false);
+    });
+    if (!keep.includes(MEMORY_NOTE)) {
+      const first = keep.findIndex((l) => NOTE_LINE.test(l));
+      keep.splice(first === -1 ? keep.length : first, 0, MEMORY_NOTE, "");
+    }
+    writeBrain(bot, "MEMORY.md", keep.join("\n"));
+    return name;
+  } finally {
+    archiving.delete(bot);
   }
-  if (moved.length === 0) return null;
-  const month = new Date().toISOString().slice(0, 7);
-  const name = `memory-archive-${month}.md`;
-  const file = path.join(kbDir(bot), name);
-  const prior = fs.existsSync(file) ? fs.readFileSync(file, "utf8").replace(/\n*$/, "\n\n") : `# Memory archive, ${month}\n\nNotes moved here word for word from MEMORY.md when it grew long.\n\n`;
-  await addKnowledge(bot, name, Buffer.from(prior + moved.join("\n\n") + "\n"), true); // a note per paragraph, so passages split between notes
-  if (!keep.includes(MEMORY_NOTE)) {
-    const first = keep.findIndex((l) => l.startsWith("- "));
-    keep.splice(first === -1 ? keep.length : first, 0, MEMORY_NOTE, "");
-  }
-  writeBrain(bot, "MEMORY.md", keep.join("\n"));
-  return name;
 }
 
 export function knowledgePrompt(bot: string): string {

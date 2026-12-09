@@ -10,16 +10,20 @@ import { addKnowledge, addKnowledgeUrl, archiveMemory, backfillEmbeddings, chunk
 
 test("a long MEMORY.md moves its oldest notes into Knowledge word for word, and keeps the newest", async () => {
   createBot("elder");
-  writeBrain("elder", "MEMORY.md", "# Memory\n\nMy own paragraph, which stays.\n\n");
+  writeBrain("elder", "MEMORY.md", "# Memory\n\nMy own paragraph, which stays.\n\n- never email the client on Fridays (my own rule, stays)\n\n");
   assert.equal(await archiveMemory("elder"), null); // short: nothing to do
   for (let i = 1; i <= 150; i++) appendMemory("elder", `note number ${i}: the client prefers ${i % 2 ? "weekly" : "monthly"} billing`);
   const before = readBrain("elder", "MEMORY.md");
   assert.ok(before.length > 6000);
-  const name = await archiveMemory("elder");
+  const pending = archiveMemory("elder");
+  appendMemory("elder", "a late note, saved while the archive was being written"); // must survive
+  const name = await pending;
   assert.match(name!, /^memory-archive-\d{4}-\d{2}\.md$/);
   const after = readBrain("elder", "MEMORY.md");
-  assert.ok(after.length <= 3000 + MEMORY_NOTE.length + 2, `still ${after.length} chars`);
+  assert.ok(after.length <= 3000 + MEMORY_NOTE.length + 2 + 70, `still ${after.length} chars`);
   assert.match(after, /My own paragraph, which stays\./);
+  assert.match(after, /never email the client on Fridays/);
+  assert.match(after, /a late note, saved while/);
   assert.ok(after.includes(MEMORY_NOTE));
   assert.ok(after.includes("note number 150:"));
   assert.ok(!after.includes("note number 1:"));
