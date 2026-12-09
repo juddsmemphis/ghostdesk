@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     setSetting(`model:${bot}`, model === (await defaultModelId()) ? "" : model);
     // Effort only sticks for a model that takes one; any other model clears it, so a leftover setting never rides along.
     const wanted = asEffort(effort);
-    const supports = wanted !== "" && ((await listModels()).find((m) => m.id === model)?.effort ?? false);
+    const supports = wanted !== "" && ((await listModels()).find((m) => m.id === model)?.effort.includes(wanted) ?? false);
     setSetting(`effort:${bot}`, supports ? wanted : "");
     // shortcut: messages are trusted as sent (single local user); approvals are HMAC-signed. Add validateUIMessages if this is ever exposed.
     return createUIMessageStreamResponse({ stream: await startRun(bot, messages, llm, 0, true) });

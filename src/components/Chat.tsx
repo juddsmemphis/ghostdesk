@@ -8,11 +8,12 @@ import { Ghost, botName } from "./Ghost";
 import { GettingStarted } from "./GettingStarted";
 import { statusLine } from "./status";
 import { SetupCard } from "./Settings";
-import { ToolCard, type ToolPart } from "./ToolCard";
+import { ToolCard, WebSteps, webRuns, type ToolPart } from "./ToolCard";
 import type { ComputerState } from "./Workspace";
 import { mentions } from "@/server/mentions";
 
-type Model = { id: string; label: string; name: string; tier: "free" | "paid" | "local"; effort: boolean };
+type Model = { id: string; label: string; name: string; tier: "free" | "paid" | "local"; effort: string[] };
+const EFFORT_LABEL: Record<string, string> = { low: "Effort: low", medium: "Effort: medium", high: "Effort: high", on: "Thinking: on", off: "Thinking: off" };
 const TIERS = [
   { tier: "free", title: "Free (default)" },
   { tier: "paid", title: "Smarter, paid (uses your OpenRouter credit)" },
@@ -35,7 +36,9 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
   const modelRef = useRef(model);
   modelRef.current = model;
   const effortRef = useRef(effort);
-  effortRef.current = effort;
+  const offered = models?.find((m) => m.id === model)?.effort ?? [];
+  const shownEffort = offered.includes(effort) ? effort : ""; // a choice made for another model is not carried over
+  effortRef.current = shownEffort;
   const [input, setInput] = useState("");
   const [attaching, setAttaching] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -159,18 +162,20 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
             );
           })}
         </select>
-        {models?.find((m) => m.id === model)?.effort && (
+        {offered.length > 0 && (
           <select
-            value={effort}
+            value={shownEffort}
             onChange={(e) => setEffort(e.target.value)}
             className="hidden h-9 rounded-full bg-surface px-3 text-[13px] text-muted outline-none hover:text-ink focus:ring-2 focus:ring-control sm:block"
             aria-label="Effort"
             title="How hard it thinks before answering. More effort is slower and uses more credit."
           >
-            <option value="">Effort: default</option>
-            <option value="low">Effort: low</option>
-            <option value="medium">Effort: medium</option>
-            <option value="high">Effort: high</option>
+            <option value="">Thinking: default</option>
+            {offered.map((o) => (
+              <option key={o} value={o}>
+                {EFFORT_LABEL[o]}
+              </option>
+            ))}
           </select>
         )}
         <button
@@ -205,10 +210,15 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
               </div>
             </div>
           )}
-          {messages.map((m) => (
+          {messages.map((m) => {
+            const runs = webRuns(m.parts as unknown as ToolPart[]); // back-to-back web look-ups fold into one line
+            const card = (p: ToolPart) => <ToolCard key={p.toolCallId} part={p} bot={botName(bot)} botId={bot} respond={(id, approved) => addToolApprovalResponse({ id, approved })} />;
+            return (
             <div key={m.id} className={m.role === "user" ? "ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-raised px-4 py-2.5" : "max-w-[85%] space-y-3"}>
               {m.parts.map((p, i) =>
-                p.type === "text" ? (
+                runs.starts.has(i) ? (
+                  <WebSteps key={i} parts={runs.starts.get(i)!} card={card} />
+                ) : runs.covered.has(i) ? null : p.type === "text" ? (
                   m.role === "user" ? (
                     <p key={i} className="whitespace-pre-wrap text-[14px] leading-relaxed">
                       {p.text}
@@ -223,7 +233,8 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
                 ) : null,
               )}
             </div>
-          ))}
+            );
+          })}
           {busy && messages.at(-1)?.role === "user" && <p className="text-[13px] text-faint">{botName(bot)} is thinking…</p>}
           {error && <p className="text-[13px] text-negative">{error.message}</p>}
           <div ref={end} />

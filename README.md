@@ -104,7 +104,7 @@ New to it? A new bot opens with a **Getting started** card: say hello, teach it 
 | Where | What you do |
 | --- | --- |
 | Left list | Switch bots, or make one with **New bot** (the **+** in the message box attaches files) |
-| Chat header | Choose the model, set **Effort** (how hard it thinks: low, medium, high; shown only for OpenRouter models that support it), clear the chat |
+| Chat header | Choose the model, set **Thinking** (how hard it thinks; each OpenRouter model shows only the levels it supports, or just On/Off, and nothing if it cannot be changed), clear the chat |
 | **Its computer** (Activity tab), then **Open screen** | Wake up / Put to sleep, Take control / Hand back, Refresh, Snapshot, Rewind |
 | **Personality** tab (called Brain in the code) | Edit `SOUL.md`, `MEMORY.md`, `ROUTINES.md`, the shared `TEAM.md` and the shared `PROTOCOL.md` (with an on/off switch per bot); the "Scheduled jobs" section on the Activity tab shows what is scheduled and any errors |
 | Chat | Approve or Reject tool calls that ask first |

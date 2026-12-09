@@ -64,6 +64,47 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
   }
 }
 
+const isWeb = (p: ToolPart) => p.type === "tool-web_search" || p.type === "tool-web_read";
+
+/** Runs of two or more back-to-back web look-ups in one reply: where each run starts, and every index a run covers. */
+export function webRuns(parts: ToolPart[]) {
+  const starts = new Map<number, ToolPart[]>();
+  const covered = new Set<number>();
+  for (let i = 0; i < parts.length; i++) {
+    if (!isWeb(parts[i])) continue;
+    let j = i;
+    while (j + 1 < parts.length && isWeb(parts[j + 1])) j++;
+    if (j > i) {
+      starts.set(i, parts.slice(i, j + 1));
+      for (let k = i; k <= j; k++) covered.add(k);
+    }
+    i = j;
+  }
+  return { starts, covered };
+}
+
+/** A run of web look-ups folded into one line; every step stays one click away. */
+export function WebSteps({ parts, card }: { parts: ToolPart[]; card: (p: ToolPart) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const searches = parts.filter((p) => p.type === "tool-web_search").length;
+  const pages = parts.length - searches;
+  const running = parts.some((p) => p.state !== "output-available" && p.state !== "output-error");
+  const failed = parts.filter((p) => p.state === "output-error").length;
+  const what = [searches > 0 && `${searches} search${searches > 1 ? "es" : ""}`, pages > 0 && `read ${pages} page${pages > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+  return (
+    <div className="max-w-xl rounded-2xl bg-surface px-4 py-3 text-[14px]">
+      <div className="flex items-center gap-2">
+        <span className="font-medium">Looked it up on the web</span>
+        <span className="ml-auto shrink-0 text-[12px] text-faint">{running ? "Working…" : failed ? `${what} · ${failed} failed` : what}</span>
+      </div>
+      <button onClick={() => setOpen(!open)} className="mt-1 text-[12px] text-faint hover:text-muted">
+        {open ? "Hide steps" : "Show steps"}
+      </button>
+      {open && <div className="mt-2 space-y-2">{parts.map((p) => card(p))}</div>}
+    </div>
+  );
+}
+
 export function ToolCard({ part, respond, bot, botId }: { part: ToolPart; respond: (approvalId: string, approved: boolean) => void; bot: string; botId: string }) {
   const [open, setOpen] = useState(false);
   const name = part.type === "dynamic-tool" ? (part.toolName ?? "tool") : part.type.replace(/^tool-/, "");

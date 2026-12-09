@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { convertToModelMessages, generateId, isStepCount, streamText, toUIMessageStream, type LanguageModel, type UIMessage } from "ai";
 import { listBots, readProtocol, requireBot, systemPrompt } from "./brain";
 import { getSetting, loadChat, mergeChat, setSetting } from "./db";
-import { asEffort, defaultModelId, resolveModel } from "./models";
+import { asEffort, defaultModelId, reasoningOption, resolveModel } from "./models";
 import { notifyPending } from "./telegram";
 import { makeTools, toolApproval } from "./tools";
 import { knowledgePrompt } from "./knowledge";
@@ -51,7 +51,7 @@ export async function startRun(bot: string, messages: UIMessage[], model: Langua
     experimental_toolApprovalSecret: approvalSecret(),
     stopWhen: isStepCount(5),
     // The bot's chosen effort rides along for OpenRouter models (other providers ignore options meant for it).
-    ...(effort ? { providerOptions: { openrouter: { reasoning: { effort } } } } : {}),
+    ...(reasoningOption(effort) ? { providerOptions: { openrouter: reasoningOption(effort)! } } : {}),
   });
   return toUIMessageStream({
     stream: result.stream,

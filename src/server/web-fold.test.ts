@@ -1,0 +1,21 @@
+import "./test-env"; // first: points BOTS_DIR and DATABASE_PATH at temp dirs (see CLAUDE.md)
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { webRuns, type ToolPart } from "../components/ToolCard";
+import { WEB_RULES } from "./web";
+
+const part = (type: string): ToolPart => ({ type, toolCallId: type + Math.random(), state: "output-available" });
+
+test("two or more back-to-back web look-ups fold into one run; a single one, or other tools in between, do not", () => {
+  const parts = [part("tool-web_search"), part("tool-web_search"), part("tool-web_read"), { type: "text" } as ToolPart, part("tool-web_read"), part("tool-remember"), part("tool-web_search"), part("tool-web_read")];
+  const { starts, covered } = webRuns(parts);
+  assert.deepEqual([...starts.keys()], [0, 6]);
+  assert.equal(starts.get(0)!.length, 3);
+  assert.equal(starts.get(6)!.length, 2);
+  assert.deepEqual([...covered].sort(), [0, 1, 2, 6, 7]); // the lone read at index 4 stays its own card
+});
+
+test("the standing web rule asks for one search and one or two pages, not a pile of searches", () => {
+  assert.match(WEB_RULES, /one search/i);
+  assert.match(WEB_RULES, /never repeat a search/i);
+});
