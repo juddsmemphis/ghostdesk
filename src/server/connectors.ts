@@ -73,4 +73,4 @@ export const UNAVAILABLE: { name: string; why: string }[] = [
 ];
 
 /** Microsoft's helper: run once in a terminal to sign in, then it runs from here. */
-export const M365 = { command: "npx", args: ["-y", "@softeria/ms-365-mcp-server"], orgFlag: "--org-mode", login: "npx -y @softeria/ms-365-mcp-server --login" };
+export const M365 = { command: "npx", args: ["-y", "@softeria/ms-365-mcp-server@0.202.0"], orgFlag: "--org-mode", login: "npx -y @softeria/ms-365-mcp-server@0.202.0 --login" };

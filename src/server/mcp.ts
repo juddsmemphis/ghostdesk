@@ -65,6 +65,8 @@ export function addConnection(bot: string, input: NewConnection): Connection {
   } else {
     const u = new URL(String(input.url ?? ""));
     if (!/^https?:$/.test(u.protocol)) throw new Error("The server address must be http(s)");
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
+    if ((input.oauth === true || (input.headers && Object.keys(input.headers).length)) && u.protocol !== "https:" && !local) throw new Error("A connection that sends a sign-in or token must use https");
     c.url = u.toString();
     if (input.headers && Object.keys(input.headers).length) c.headers = input.headers;
     if (input.oauth === true) {
@@ -78,8 +80,9 @@ export function addConnection(bot: string, input: NewConnection): Connection {
 }
 
 export async function removeConnection(bot: string, id: string) {
+  const mine = load().some((c) => c.id === id && c.bot === bot);
   save(load().filter((c) => !(c.id === id && c.bot === bot)));
-  clearAuth(id);
+  if (mine) clearAuth(id);
   await drop(id);
 }
 
@@ -100,7 +103,7 @@ export async function startSignIn(bot: string, id: string, origin: string): Prom
   const url = readAuth(id).authUrl;
   if (!url) throw new Error("The service did not give a sign-in address");
   const u = new URL(url);
-  if (u.protocol !== "https:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)) throw new Error("The service's sign-in address is not secure (https)");
+  if (!(u.protocol === "https:" || (u.protocol === "http:" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)))) throw new Error("The service's sign-in address is not secure (https)");
   return url;
 }
 

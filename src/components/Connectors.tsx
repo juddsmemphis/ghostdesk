@@ -89,7 +89,7 @@ export function Connectors({ bot, onAdded, onClose }: { bot: string; onAdded: (c
                   <a className="underline" href={open.token.link} target="_blank" rel="noreferrer">
                     {open.token.where}
                   </a>
-                  . Paste it below. It is kept encrypted on this computer.
+                  . Paste it below. It is saved on this computer only and sent only to GitHub.
                 </p>
                 <input autoFocus type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={open.token.label} className="field" />
               </>

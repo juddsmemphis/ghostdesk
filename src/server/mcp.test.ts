@@ -30,11 +30,11 @@ class FakeServer implements MCPTransport {
 test("a connected MCP server's tools reach the bot under a prefixed name, and every call asks first", async () => {
   createBot("plug");
   const server = new FakeServer();
-  transportOverrides().set("http://fake.test/mcp", () => server);
-  assert.throws(() => addConnection("plug", { name: "", type: "http", url: "http://fake.test/mcp" }), /name/);
+  transportOverrides().set("https://fake.test/mcp", () => server);
+  assert.throws(() => addConnection("plug", { name: "", type: "http", url: "https://fake.test/mcp" }), /name/);
   assert.throws(() => addConnection("plug", { name: "x", type: "http", url: "ftp://nope" }), /http\(s\)/);
   assert.throws(() => addConnection("plug", { name: "x", type: "stdio" }), /command/);
-  const c = addConnection("plug", { name: "Fake Server", type: "http", url: "http://fake.test/mcp", headers: { Authorization: "Bearer secret" } });
+  const c = addConnection("plug", { name: "Fake Server", type: "http", url: "https://fake.test/mcp", headers: { Authorization: "Bearer secret" } });
 
   makeTools("plug"); // a run builds the built-in tools first; the gate treats anything else as a connection's tool
   const tools = await mcpTools("plug");
