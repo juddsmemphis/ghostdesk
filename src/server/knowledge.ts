@@ -5,6 +5,7 @@ import mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
 import { botDir, requireBot } from "./brain";
 import { sqlite } from "./db";
+import { describeMedia, MEDIA_TYPES } from "./media";
 
 /**
  * Knowledge: a bot's permanent filing cabinet. Originals live in bots/<id>/kb/ and are never changed or summarised;
@@ -51,7 +52,7 @@ function stripHtml(input: string) {
 
 const xmlText = (xml: string) => xml.replace(/<a:p>/g, "\n").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
-/** The text of a file, by extension. Pictures, audio and video are kept but yield no text yet. */
+/** The text of a file, by extension. Pictures, recordings and videos are described and transcribed by a model that can see and hear (see media.ts). */
 export async function extractText(name: string, data: Buffer): Promise<string> {
   const ext = path.extname(name).toLowerCase();
   if (ext === ".pdf") {
@@ -70,7 +71,8 @@ export async function extractText(name: string, data: Buffer): Promise<string> {
     return slides.map((f, i) => `Slide ${i + 1}\n${xmlText(strFromU8(files[f]))}`).join("\n\n");
   }
   if (ext === ".html" || ext === ".htm") return stripHtml(data.toString("utf8"));
-  if ([".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".mp3", ".mov", ".zip"].includes(ext)) return "";
+  if (MEDIA_TYPES[ext]) return describeMedia(MEDIA_TYPES[ext][0], data, MEDIA_TYPES[ext][1]);
+  if ([".zip", ".exe", ".dll", ".bin"].includes(ext)) return "";
   return data.toString("utf8");
 }
 
