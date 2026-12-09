@@ -6,7 +6,7 @@ import { ask } from "./ask";
 import { appendMemory, appendTeam, botExists, listBots } from "./brain";
 import { exec } from "./computer";
 import { addKnowledgeFromWorkspace, addKnowledgeUrl, archiveMemory, READ_MAX, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
-import { requestSecret, resolveSecretRefs, usesSecret } from "./secrets";
+import { requestSecret, resolveSecretRefs, settleSecrets, usesSecret } from "./secrets";
 import { normaliseSite, resolveVaultRefs, scrubValues, usesVault } from "./vault";
 import { webRead, webSearch } from "./web";
 
@@ -159,6 +159,7 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }, watched = 
     execute: async (input) => {
       let actions = input.actions;
       let values: string[] = [];
+      let usedSecrets: string[] = [];
       try {
         if (actions && usesVault(actions)) {
           ({ actions, values } = resolveVaultRefs(bot, input.url, actions)); // real values go to the browser only, never into the model's context
@@ -167,6 +168,7 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }, watched = 
           const s = resolveSecretRefs(bot, input.url, actions);
           actions = s.actions;
           values = [...values, ...s.values];
+          usedSecrets = s.used;
         }
       } catch (e) {
         return `Vault: ${(e as Error).message}`;
@@ -175,7 +177,13 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }, watched = 
       // The request goes in on standard input: a command line is visible to every process in the container (ps, /proc), and
       // Vault values are in it. The script itself is sent from here, so a computer built from an older image still runs the current one
       // (the image sets NODE_PATH for the global playwright).
-      const { code, output } = await exec(bot, ["node", "-e", browseScript()], 90_000, payload);
+      let code = 1;
+      let output = "";
+      try {
+        ({ code, output } = await exec(bot, ["node", "-e", browseScript()], 90_000, payload));
+      } finally {
+        settleSecrets(usedSecrets, code === 0); // a typed code is used up only when the step completed
+      }
       const safe = scrubValues(output, values);
       return code === 0 ? safe : `Browser error: ${safe}`;
     },

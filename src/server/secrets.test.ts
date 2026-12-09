@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { clearSecrets, declineSecret, requestSecret, resolveSecretRefs, submitSecret } from "./secrets";
+import { clearSecrets, declineSecret, requestSecret, resolveSecretRefs, settleSecrets, submitSecret } from "./secrets";
 import { browseNeedsApproval, makeTools } from "./tools";
 import { scrubValues } from "./vault";
 
@@ -26,6 +26,7 @@ test("a typed secret reaches the bot as a handle, works once, only for its bot, 
   const r = resolveSecretRefs("a", "https://www.github.com/sessions/two-factor", fill(id));
   assert.deepEqual(r.values, ["123456"]);
   assert.equal(r.actions[0].value, "123456");
+  settleSecrets(r.used, true); // the browser step completed, so it is used up
   assert.deepEqual((r.actions[0] as { sites?: string[] }).sites, ["github.com"]); // the browser re-checks the page at fill time
   assert.throws(() => resolveSecretRefs("a", "https://github.com/", fill(id)), /expired or was already used/); // one use
   assert.equal(scrubValues("code 123456 entered", r.values), "code [vault] entered");
@@ -87,4 +88,25 @@ test("a code with no site named is tied to the page it was approved for", async 
   submitSecret("a", "n1", "777777");
   const r = resolveSecretRefs("a", "https://www.bank.example/otp", fill((await w)!));
   assert.deepEqual((r.actions[0] as { sites?: string[] }).sites, ["bank.example"]);
+});
+
+test("a failed browser step leaves the code for a retry, up to three tries", async () => {
+  clearSecrets();
+  const w = requestSecret("a", "f1", { label: "x" });
+  submitSecret("a", "f1", "555555");
+  const id = (await w)!;
+  for (let i = 0; i < 2; i++) {
+    const r = resolveSecretRefs("a", "https://x.example/", fill(id)); // still there after a failed try
+    assert.deepEqual(r.values, ["555555"]);
+    settleSecrets(r.used, false);
+  }
+  settleSecrets(resolveSecretRefs("a", "https://x.example/", fill(id)).used, false); // third failure gives it up
+  assert.throws(() => resolveSecretRefs("a", "https://x.example/", fill(id)), /expired or was already used/);
+
+  const w2 = requestSecret("a", "f2", { label: "x" });
+  submitSecret("a", "f2", "666666");
+  const id2 = (await w2)!;
+  settleSecrets(resolveSecretRefs("a", "https://x.example/", fill(id2)).used, false);
+  settleSecrets(resolveSecretRefs("a", "https://x.example/", fill(id2)).used, true); // a step that completes uses it up
+  assert.throws(() => resolveSecretRefs("a", "https://x.example/", fill(id2)), /expired or was already used/);
 });
