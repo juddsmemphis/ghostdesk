@@ -42,6 +42,6 @@ test("the browser script reads its request from one stdin line, and fills a Vaul
 
 test("scrubbing handles overlapping values and quotes inside the browser's JSON output", () => {
   assert.equal(scrubValues("user ghost pass ghost2024", ["ghost", "ghost2024"]), "user [vault] pass [vault]"); // the longer value first
-  const json = JSON.stringify({ text: 'he said "pa\ss"' });
-  assert.ok(!scrubValues(json, ['he said "pa\ss"']).includes("pa"));
+  const json = JSON.stringify({ text: 'he said "pa\\ss"' });
+  assert.ok(!scrubValues(json, ['he said "pa\\ss"']).includes("pa"));
 });

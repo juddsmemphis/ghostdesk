@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { botDir, isBotId, requireBot } from "./brain";
 
-const IMAGE = "ghostdesk/bot-computer:2"; // bump when browse.js or the Dockerfile changes, so existing installs rebuild
+const IMAGE = "ghostdesk/bot-computer:2"; // bump when the Dockerfile changes (browse.js is sent with each call, so it does not need a rebuild)
 const docker = new Docker(); // honours DOCKER_HOST; named pipe on Windows, socket on Linux/macOS
 
 export const containerName = (id: string) => `ghostdesk-bot-${id}`;

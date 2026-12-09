@@ -1,5 +1,5 @@
-// Usage: node browse.js '<json {url, actions?}>', or the same JSON as one line on standard input (used when it carries Vault values, which must not appear in a command line). Drives the already-running Chromium over CDP and prints the page text.
-const { chromium } = require("playwright");
+// Run as `node -e <this file>` with the JSON {url, actions?} as one line on standard input (the request can carry Vault values, which must not appear in a command line). Playwright is loaded from the image's global folder, never from /workspace. Drives the already-running Chromium over CDP and prints the page text.
+const { chromium } = require(require("path").join(process.env.NODE_PATH || "/usr/lib/node_modules", "playwright"));
 
 setTimeout(() => { console.error("browse timed out"); process.exit(2); }, 85000); // never outlive the caller's 90 s wait
 

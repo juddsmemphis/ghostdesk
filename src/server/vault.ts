@@ -155,7 +155,7 @@ export type Resolved<A> = { actions: A[]; values: string[] };
  * one so the browser script can refuse the fill if the page it is on by then belongs to another host (redirects,
  * clicks). Only a `fill` may carry a reference: a `press` would hand the value to a key-name error message.
  * A bot can only use entries it has been allowed. Values are kept out of the conversation, not out of code the bot
- * runs inside its own computer: the resolved command line and the browser profile live there.
+ * runs inside its own computer: the browser profile and its debugging port live there.
  */
 export function resolveVaultRefs<A extends { type?: string; value?: string }>(bot: string, url: string, actions: A[]): Resolved<A> {
   if (!usesVault(actions)) return { actions, values: [] };
