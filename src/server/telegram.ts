@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { toolNameOf } from "./parts";
 
 const token = () => process.env.TELEGRAM_BOT_TOKEN;
 const apiBase = () => process.env.TELEGRAM_API_URL || "https://api.telegram.org"; // override exists for tests
@@ -43,7 +44,7 @@ export function notifyPending(bot: string, messages: UIMessage[]) {
         continue;
       }
       sent.add(id);
-      const text = `🔐 ${bot} wants to use ${p.type.replace(/^tool-/, "")}\n\n${JSON.stringify(p.input ?? {}, null, 2).slice(0, 1500)}`;
+      const text = `🔐 ${bot} wants to use ${toolNameOf(p)}\n\n${JSON.stringify(p.input ?? {}, null, 2).slice(0, 1500)}`;
       tg("sendMessage", {
         chat_id: telegramChatId(),
         text,

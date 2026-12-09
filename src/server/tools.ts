@@ -8,6 +8,7 @@ import { resolveVaultRefs, scrubValues, usesVault } from "./vault";
 
 type Gate<I> = boolean | ((input: I) => boolean);
 const gates = new Map<string, Gate<never>>();
+const builtin = new Set<string>();
 
 /**
  * Define a tool. `requiresApproval` (true, or a function of the input for per-call decisions) is enforced
@@ -17,6 +18,7 @@ function define<I>(
   name: string,
   d: { description: string; inputSchema: z.ZodType<I>; requiresApproval?: Gate<I>; execute: (input: I) => Promise<string> },
 ) {
+  builtin.add(name);
   if (d.requiresApproval) gates.set(name, d.requiresApproval as Gate<never>);
   return tool({ description: d.description, inputSchema: d.inputSchema, execute: d.execute });
 }
@@ -153,6 +155,7 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
 
 /** Pauses a call to a requiresApproval tool until the UI answers; a rejected call never executes. */
 export const toolApproval = ({ toolCall }: { toolCall: { toolName: string; input: unknown } }) => {
+  if (!builtin.has(toolCall.toolName)) return "user-approval" as const; // a tool from a connected MCP server: always ask
   const gate = gates.get(toolCall.toolName) as Gate<unknown> | undefined;
   return gate && (typeof gate === "function" ? gate(toolCall.input) : gate) ? ("user-approval" as const) : undefined;
 };

@@ -2,6 +2,7 @@ import cron, { type ScheduledTask } from "node-cron";
 import type { UIMessage } from "ai";
 import { botName } from "@/components/Ghost";
 import { listBots } from "./brain";
+import { isToolPart, toolNameOf } from "./parts";
 import { getSetting, loadChat } from "./db";
 import { routineStatus } from "./scheduler";
 import { telegramChatId, telegramEnabled, tg } from "./telegram";
@@ -36,10 +37,10 @@ export function buildDigest(now = new Date()): string {
     const pending = messages.flatMap((m) => m.parts as Part[]).find((p) => p.state === "approval-requested");
     const today = messages.filter((m) => messageTime(m) >= start.getTime());
     const name = botName(bot);
-    if (pending) lines.push(`• ${name}: waiting for your approval (${pending.type.replace(/^tool-/, "").replace(/_/g, " ")})`);
+    if (pending) lines.push(`• ${name}: waiting for your approval (${toolNameOf(pending).replace(/_/g, " ")})`);
     else if (today.length === 0) lines.push(`• ${name}: quiet today`);
     else {
-      const tools = today.flatMap((m) => (m.parts as Part[]).filter((p) => p.type.startsWith("tool-")).map((p) => p.type.replace(/^tool-/, "")));
+      const tools = today.flatMap((m) => (m.parts as Part[]).filter(isToolPart).map(toolNameOf));
       const bits = [plural(today.filter((m) => m.role === "user").length, "message")];
       const count = (t: string) => tools.filter((x) => x === t).length;
       if (count("run_bash")) bits.push(plural(count("run_bash"), "command"));

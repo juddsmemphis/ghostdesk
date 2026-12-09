@@ -154,6 +154,7 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
       </section>
 
       <Triggers bot={bot} />
+      <Connections bot={bot} />
 
       <section>
         <h3 className="section-label">Computer</h3>
@@ -277,6 +278,137 @@ function Triggers({ bot }: { bot: string }) {
             <div className="border-t border-rule px-4 py-2">
               <button onClick={() => (setAdding(true), setCreated(null))} className="btn-ghost -ml-3 h-8 text-[13px]">
                 Add a trigger
+              </button>
+            </div>
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
+type ConnInfo = { id: string; name: string; type: "http" | "sse" | "stdio"; url?: string; command?: string; enabled: boolean; status: string; tools: string[] };
+
+/** MCP servers attached to this bot: Drive, a notes vault, a database, anything that speaks MCP. Every tool call asks first. */
+function Connections({ bot }: { bot: string }) {
+  const [conns, setConns] = useState<ConnInfo[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [kind, setKind] = useState<"http" | "stdio">("http");
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [headers, setHeaders] = useState("");
+  const [command, setCommand] = useState("");
+  const [args, setArgs] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => setConns((await (await fetch(`/api/mcp?bot=${bot}`)).json()).connections ?? []), [bot]);
+  useEffect(() => void load(), [load]);
+
+  const parseLines = (s: string) => Object.fromEntries(s.split("\n").map((l) => l.split(/:\s*/, 2)).filter(([k, v]) => k?.trim() && v !== undefined).map(([k, v]) => [k.trim(), v]));
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const body = kind === "http" ? { name, type: "http", url, headers: parseLines(headers) } : { name, type: "stdio", command, args: args.split("\n").map((a) => a.trim()).filter(Boolean) };
+    const res = await fetch(`/api/mcp?bot=${bot}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    setBusy(false);
+    const data = await res.json();
+    if (!res.ok) return setErr(data.error);
+    setConns(data.connections);
+    setAdding(false);
+    setName(""), setUrl(""), setHeaders(""), setCommand(""), setArgs(""), setErr("");
+  };
+  const toggle = async (id: string, enabled: boolean) => {
+    const res = await fetch(`/api/mcp?bot=${bot}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, enabled }) });
+    if (res.ok) setConns((await res.json()).connections);
+  };
+  const remove = async (id: string, n: string) => {
+    if (!confirm(`Disconnect "${n}"?`)) return;
+    const res = await fetch(`/api/mcp?bot=${bot}&id=${id}`, { method: "DELETE" });
+    if (res.ok) setConns((await res.json()).connections);
+  };
+
+  return (
+    <section>
+      <h3 className="section-label">Connections</h3>
+      <div className="card">
+        {conns === null ? (
+          <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
+        ) : conns.length === 0 && !adding ? (
+          <div className="px-4 py-4">
+            <p className="text-[14px]">Nothing connected yet.</p>
+            <p className="mt-1 text-[13px] text-muted">Plug in anything that speaks MCP: Google Drive, a notes vault, a database, GitHub. Its abilities show up for this bot, and every use asks you first.</p>
+          </div>
+        ) : (
+          conns.map((c) => (
+            <div key={c.id} className="flex items-center gap-3 px-4 py-3 not-last:border-b not-last:border-rule">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-medium">{c.name}</p>
+                <p className="truncate text-[12px] text-faint">
+                  {c.status === "connected" ? `${c.tools.length} ${c.tools.length === 1 ? "ability" : "abilities"}` : c.status === "off" ? "Off" : c.status}
+                  {" · "}
+                  {c.type === "stdio" ? c.command : c.url}
+                </p>
+              </div>
+              <button onClick={() => remove(c.id, c.name)} className="shrink-0 text-[12px] text-faint hover:text-negative" aria-label={`Disconnect ${c.name}`}>
+                Remove
+              </button>
+              <button role="switch" aria-checked={c.enabled} aria-label={`${c.name} ${c.enabled ? "on" : "off"}`} onClick={() => toggle(c.id, !c.enabled)} className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${c.enabled ? "bg-ink" : "bg-control"}`}>
+                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-ground transition-[left] ${c.enabled ? "left-4.5" : "left-0.5"}`} />
+              </button>
+            </div>
+          ))
+        )}
+        {adding ? (
+          <form onSubmit={create} className="space-y-3 border-t border-rule px-4 py-4">
+            <div className="flex gap-1">
+              {(["http", "stdio"] as const).map((k) => (
+                <button type="button" key={k} onClick={() => setKind(k)} className={`chip ${k === kind ? "bg-raised text-ink" : "text-faint hover:text-muted"}`}>
+                  {k === "http" ? "Web server" : "Local command"}
+                </button>
+              ))}
+            </div>
+            <label className="block text-[13px] text-muted">
+              Name
+              <input autoFocus value={name} onChange={(e) => (setName(e.target.value), setErr(""))} placeholder={kind === "http" ? "Google Drive" : "Notes vault"} className="field mt-1" />
+            </label>
+            {kind === "http" ? (
+              <>
+                <label className="block text-[13px] text-muted">
+                  Server address
+                  <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" className="field mt-1" />
+                </label>
+                <label className="block text-[13px] text-muted">
+                  Headers, one per line (optional)
+                  <textarea value={headers} onChange={(e) => setHeaders(e.target.value)} rows={2} placeholder={"Authorization: Bearer …"} className="field mt-1 h-auto resize-none py-2 font-mono text-[13px]" />
+                </label>
+              </>
+            ) : (
+              <>
+                <label className="block text-[13px] text-muted">
+                  Command
+                  <input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" className="field mt-1 font-mono text-[13px]" />
+                </label>
+                <label className="block text-[13px] text-muted">
+                  Arguments, one per line
+                  <textarea value={args} onChange={(e) => setArgs(e.target.value)} rows={3} placeholder={"-y\n@modelcontextprotocol/server-filesystem\nC:\\Users\\me\\Vault"} className="field mt-1 h-auto resize-none py-2 font-mono text-[13px]" />
+                </label>
+              </>
+            )}
+            {err && <p className="text-[13px] text-negative">{err}</p>}
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => (setAdding(false), setErr(""))} className="btn-ghost">
+                Cancel
+              </button>
+              <button disabled={busy || !name.trim() || (kind === "http" ? !url.trim() : !command.trim())} className="btn-primary">
+                {busy ? "Connecting…" : "Connect"}
+              </button>
+            </div>
+          </form>
+        ) : (
+          conns && (
+            <div className="border-t border-rule px-4 py-2">
+              <button onClick={() => setAdding(true)} className="btn-ghost -ml-3 h-8 text-[13px]">
+                Add a connection
               </button>
             </div>
           )

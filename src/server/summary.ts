@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import { listBots } from "./brain";
 import { loadChat } from "./db";
+import { isToolPart, toolNameOf } from "./parts";
 
 export type BotSummary = { id: string; updatedAt: number; preview: string; pending: boolean };
 
@@ -13,7 +14,8 @@ export function botSummaries(): BotSummary[] {
     const { messages, updatedAt } = loadChat(id);
     const last = messages.at(-1);
     const pending = messages.some((m) => m.parts.some((p) => (p as { state?: string }).state === "approval-requested"));
-    const tool = last?.parts.find((p) => p.type.startsWith("tool-"))?.type.replace(/^tool-/, "");
+    const toolPart = last?.parts.find(isToolPart);
+    const tool = toolPart && toolNameOf(toolPart);
     const preview = last ? textOf(last) || (tool ? `Used ${tool}` : "") : "";
     return { id, updatedAt, pending, preview: preview.slice(0, 140) };
   });

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 export type ToolPart = {
   type: string;
+  toolName?: string; // set on "dynamic-tool" parts, which is how tools from connected MCP servers arrive
   toolCallId: string;
   state: string;
   input?: unknown;
@@ -52,13 +53,13 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
     case "ask_bot":
       return { verb: `Ask ${String(i.bot ?? "another bot")}`, detail: String(i.message ?? "") };
     default:
-      return { verb: name.replace(/_/g, " "), detail: Object.keys(i).length ? JSON.stringify(i) : undefined };
+      return { verb: `Use a connection: ${name.replace(/_/g, " ")}`, detail: Object.keys(i).length ? JSON.stringify(i) : undefined };
   }
 }
 
 export function ToolCard({ part, respond, bot }: { part: ToolPart; respond: (approvalId: string, approved: boolean) => void; bot: string }) {
   const [open, setOpen] = useState(false);
-  const name = part.type.replace(/^tool-/, "");
+  const name = part.type === "dynamic-tool" ? (part.toolName ?? "tool") : part.type.replace(/^tool-/, "");
   const { verb, detail } = describe(name, part.input);
   const asking = part.state === "approval-requested" && !part.approval?.isAutomatic ? part.approval : undefined;
   const output = typeof part.output === "string" ? part.output : part.output === undefined ? "" : JSON.stringify(part.output, null, 2);

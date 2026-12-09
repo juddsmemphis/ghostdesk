@@ -35,6 +35,7 @@ Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds
 - **Approval gate.** Tools marked as needing approval pause and show an **Approve / Reject** card in the chat. Shell commands that are not clearly read-only, and browser clicks or form submits, always ask first.
 - **Telegram (optional).** Approval cards reach your phone with Approve / Reject buttons, and you can chat with any bot from Telegram (`/bot <id>` to switch).
 - **Triggers.** Each bot can have webhook addresses (Activity tab). Anything posted to one, a form service, a payment, a GitHub event, a new email via Zapier or a script, wakes the bot with the instructions you wrote for that trigger. See [Triggers](#triggers).
+- **Connections (MCP).** Attach any MCP server to a bot from its Activity tab, a web server by address (with headers for its token) or a local command. Its tools appear to that bot under the connection's name, and every call asks you first. See [Connections](#connections).
 - **Nightly digest.** With Telegram on, one message a day (21:00 by default, set in Settings) says what every bot did: messages, commands, pages, notes, anything waiting for your approval, and which routines ran. Built from the chat records, no model call.
 - **Any model.** OpenRouter or local Ollama, picked from a dropdown in the chat header.
 - **No database to set up.** Chat history is a local SQLite file.
@@ -145,6 +146,15 @@ function forwardNewMail() {
   }
 }
 ```
+
+## Connections
+
+MCP is the standard plug that Google Drive, Notion, GitHub, Slack, databases and many other services already speak. A connection belongs to one bot (Activity tab, Connections). Two kinds:
+
+- **Web server**: an address such as `https://mcp.example.com/mcp`, plus any headers it needs (`Authorization: Bearer …`). Header values are stored on this machine and never shown again.
+- **Local command**: a program that speaks MCP over its standard input, started by GhostDesk when the bot needs it. For example, to give a bot an Obsidian vault or any folder of notes, use the filesystem server from the MCP project: command `npx`, arguments `-y`, `@modelcontextprotocol/server-filesystem`, and the folder's path. A database works the same way with that database's MCP server and its connection string.
+
+Each tool the server offers shows up for the bot as `<connection>_<tool>`, for example `notes_vault_read_file`. Every call goes through an approval card, whatever the tool does, so a connected service cannot be used without you seeing it. A bot asked to "save this in my vault" or "check the orders table" uses the connection and waits for your approval. A server that is down is skipped with its error shown in the list; turn a connection off with its switch to keep it without using it.
 
 ## Configuration
 
