@@ -77,7 +77,7 @@ export function resolveSecretRefs<A extends { type?: string; value?: string; sit
     if (h.site && host !== h.site && !host.endsWith("." + h.site)) throw new Error("that secret is for " + h.site + ", not " + host);
     used.push(m[1]);
     values.push(h.value);
-    return { ...a, value: h.value, sites: h.site ? [h.site] : a.sites };
+    return { ...a, value: h.value, sites: [h.site ?? host] }; // with no site named, it is tied to the page the user approved, so a click that leaves it cannot carry the code along
   });
   for (const id of used) state.held.delete(id); // only once everything resolved, so a refused step does not burn it
   return { actions: out, values };

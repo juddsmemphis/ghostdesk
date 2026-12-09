@@ -80,3 +80,11 @@ test("a typed secret is never written to disk", async () => {
   const dir = path.dirname(process.env.DATABASE_PATH!);
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) assert.ok(!fs.readFileSync(path.join(dir, f)).includes("UNIQUE-SECRET-7731"), f);
 });
+
+test("a code with no site named is tied to the page it was approved for", async () => {
+  clearSecrets();
+  const w = requestSecret("a", "n1", { label: "x" });
+  submitSecret("a", "n1", "777777");
+  const r = resolveSecretRefs("a", "https://www.bank.example/otp", fill((await w)!));
+  assert.deepEqual((r.actions[0] as { sites?: string[] }).sites, ["bank.example"]);
+});

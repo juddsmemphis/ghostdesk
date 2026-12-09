@@ -86,7 +86,7 @@ export function ToolCard({ part, respond, bot, botId }: { part: ToolPart; respon
         <span className={`ml-auto shrink-0 text-[12px] ${asking ? "rounded-full bg-[#222a10] px-2 py-0.5 font-medium text-accent" : part.state === "output-error" ? "text-negative" : "text-faint"}`}>{status}</span>
       </div>
       {detail && <p className={`mt-1 whitespace-pre-line break-words ${name === "run_bash" || name === "browse_web" ? "font-mono text-[13px]" : ""} text-muted`}>{detail}</p>}
-      {waitingForCode && part.state === "input-available" && <SecretBox bot={botId} botName={bot} toolCallId={part.toolCallId} />}
+      {waitingForCode && part.state === "input-available" && <SecretBox bot={botId} botName={bot} toolCallId={part.toolCallId} site={String((part.input as { site?: string } | undefined)?.site ?? "")} />}
       {asking && (
         <div className="mt-3 flex items-center gap-2">
           <button onClick={() => respond(asking.id, true)} className="btn-primary h-8">
@@ -111,16 +111,21 @@ export function ToolCard({ part, respond, bot, botId }: { part: ToolPart; respon
 }
 
 /** A private box for a one-time code. It goes straight to the server's memory, not through the chat, so the bot never sees it. */
-function SecretBox({ bot, botName, toolCallId }: { bot: string; botName: string; toolCallId: string }) {
+function SecretBox({ bot, botName, toolCallId, site }: { bot: string; botName: string; toolCallId: string; site: string }) {
   const [value, setValue] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "declined">("idle");
   const [err, setErr] = useState("");
-  const post = async (body: object) => {
+  const post = async (body: { value?: string; decline?: boolean }) => {
     setState("sending"), setErr("");
-    const res = await fetch(`/api/secret?bot=${bot}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ toolCallId, ...body }) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return (setState("idle"), setErr(data.error ?? "Could not send"));
-    setState("sent");
+    try {
+      const res = await fetch(`/api/secret?bot=${bot}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ toolCallId, ...body }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return (setState("idle"), setErr(data.error ?? "Could not send"));
+      setValue("");
+      setState(body.decline ? "declined" : "sent");
+    } catch {
+      setState("idle"), setErr("Could not reach the app. Try again.");
+    }
   };
   if (state === "sent" || state === "declined") return <p className="mt-2 text-[13px] text-muted">{state === "sent" ? "Sent. It is used once and then forgotten." : "Not sent."}</p>;
   return (
@@ -131,14 +136,14 @@ function SecretBox({ bot, botName, toolCallId }: { bot: string; botName: string;
         if (value.trim()) post({ value });
       }}
     >
-      <input type="password" value={value} onChange={(e) => setValue(e.target.value)} autoFocus autoComplete="off" aria-label="Code" placeholder="Type the code here" className="field" />
-      <p className="text-[12px] text-faint">{botName} cannot see what you type here. It is kept in memory only, used once, and gone after a few minutes.</p>
+      <input type="password" value={value} onChange={(e) => setValue(e.target.value)} autoFocus autoComplete="one-time-code" aria-label="Code" placeholder="Type the code here" className="field" />
+      <p className="text-[12px] text-faint">{site ? `Only for ${site}. ` : "Not tied to one site. "}{botName} cannot see what you type here. It is kept in memory only, used once, and gone after a few minutes.</p>
       {err && <p className="text-[13px] text-negative">{err}</p>}
       <div className="flex gap-2">
         <button disabled={!value.trim() || state === "sending"} className="btn-primary h-8">
           Send privately
         </button>
-        <button type="button" onClick={() => (post({ decline: true }), setState("declined"))} className="btn-secondary h-8">
+        <button type="button" onClick={() => post({ decline: true })} className="btn-secondary h-8">
           I can&apos;t do this
         </button>
       </div>
