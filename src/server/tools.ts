@@ -58,10 +58,12 @@ export const browseNeedsApproval = (i: z.infer<typeof browseInput>) => !!i.actio
 export const MAX_ASK_DEPTH = 2;
 /** And within one run, at most this many asks, so a single turn cannot fan out across the whole desk. */
 export const MAX_ASKS_PER_RUN = 3;
+/** Web searches allowed in one reply: models tend to keep searching; after this they are told to read a page or answer. */
+export const MAX_SEARCHES_PER_RUN = 2;
 
 /** Tools are built per bot (and per run), so memory and the container always belong to the bot that is running. */
 /** `watched`: a person is in the desk chat right now, so a bot may ask them to type a one-time code (ask_secret). Routines and Telegram runs have nobody to ask. */
-export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }, watched = false) => ({
+export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }, watched = false, searched = { n: 0 }) => ({
   ...(watched && {
     ask_secret: define("ask_secret", {
       description:
@@ -133,6 +135,7 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }, watched = 
     description: "Search the web (DuckDuckGo). Use it for anything recent, changing, or outside what you know for certain. Returns titles, links and snippets; follow up with web_read.",
     inputSchema: z.object({ query: z.string().min(1).max(200) }),
     execute: async ({ query }) => {
+      if (++searched.n > MAX_SEARCHES_PER_RUN) return `Search limit reached for this reply (${MAX_SEARCHES_PER_RUN}). Do not search again: read one of the pages you already found with web_read, or answer from what you have and say what is still uncertain.`;
       const hits = await webSearch(query);
       return hits.length ? hits.map((h, i) => `${i + 1}. ${h.title}\n   ${h.url}\n   ${h.snippet}`).join("\n") : "No results.";
     },

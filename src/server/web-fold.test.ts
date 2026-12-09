@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { webRuns, type ToolPart } from "../components/ToolCard";
 import { WEB_RULES } from "./web";
+import { MAX_SEARCHES_PER_RUN, makeTools } from "./tools";
 
 const part = (type: string): ToolPart => ({ type, toolCallId: type + Math.random(), state: "output-available" });
 
@@ -26,4 +27,11 @@ test("look-ups made in different steps still fold: step markers and reasoning be
 test("the standing web rule asks for one search and one or two pages, not a pile of searches", () => {
   assert.match(WEB_RULES, /one search/i);
   assert.match(WEB_RULES, /never repeat a search/i);
+});
+
+test("a reply may run only so many web searches; the next one is refused with a nudge to read a page or answer", async () => {
+  const tools = makeTools("limit-bot", 0, undefined, false, { n: MAX_SEARCHES_PER_RUN }); // as if the allowed searches were already used
+  const out = await (tools.web_search as unknown as { execute: (i: { query: string }, c: object) => Promise<string> }).execute({ query: "anything" }, {});
+  assert.match(out, /Search limit reached/);
+  assert.match(out, /web_read/);
 });
