@@ -31,7 +31,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
   const [models, setModels] = useState<Model[] | null>(null);
   const [apps, setApps] = useState<string[]>([]);
   const [model, setModel] = useState("");
-  const [effort, setEffort] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem("ghostdesk.effort") ?? ""));
+  const [effort, setEffort] = useState(""); // per bot: loaded from the server with the chat, saved with the next message
   const modelRef = useRef(model);
   modelRef.current = model;
   const effortRef = useRef(effort);
@@ -61,6 +61,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
     fetch(`/api/chat?bot=${bot}`).then((r) => r.json()).then((d) => {
       seen.current = d.updatedAt;
       setMessages(d.messages);
+      setEffort(d.effort ?? "");
     });
     loadModels();
     fetch(`/api/mcp?bot=${bot}&names=1`).then((r) => r.json()).then((d) => setApps(d.names ?? [])).catch(() => {});
@@ -161,7 +162,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
         {models?.find((m) => m.id === model)?.effort && (
           <select
             value={effort}
-            onChange={(e) => (setEffort(e.target.value), localStorage.setItem("ghostdesk.effort", e.target.value))}
+            onChange={(e) => setEffort(e.target.value)}
             className="hidden h-9 rounded-full bg-surface px-3 text-[13px] text-muted outline-none hover:text-ink focus:ring-2 focus:ring-control sm:block"
             aria-label="Effort"
             title="How hard it thinks before answering. More effort is slower and uses more credit."
