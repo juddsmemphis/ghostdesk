@@ -1,5 +1,5 @@
 import { botOf, fail } from "@/server/http";
-import { addConnection, connectionStatus, removeConnection, setConnectionEnabled } from "@/server/mcp";
+import { addConnection, connectionStatus, type NewConnection, removeConnection, setConnectionEnabled } from "@/server/mcp";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +12,11 @@ export async function GET(req: Request) {
   }
 }
 
-/** `{ name, type: "http" | "sse" | "stdio", url?, headers?, command?, args?, env? }` */
+/** `{ name, type: "http" | "sse" | "stdio", url?, headers?, oauth?, clientId?, clientSecret?, command?, args?, env? }` */
 export async function POST(req: Request) {
   try {
     const bot = botOf(req);
-    addConnection(bot, (await req.json()) as Parameters<typeof addConnection>[1]);
+    addConnection(bot, (await req.json()) as NewConnection);
     return Response.json({ connections: await connectionStatus(bot) });
   } catch (e) {
     return fail(e);

@@ -1,5 +1,6 @@
 "use client";
 
+import { Connectors } from "./Connectors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Brain } from "./Brain";
 import { Ghost, botName } from "./Ghost";
@@ -292,6 +293,7 @@ type ConnInfo = { id: string; name: string; type: "http" | "sse" | "stdio"; url?
 /** MCP servers attached to this bot: Drive, a notes vault, a database, anything that speaks MCP. Every tool call asks first. */
 function Connections({ bot }: { bot: string }) {
   const [conns, setConns] = useState<ConnInfo[] | null>(null);
+  const [gallery, setGallery] = useState(false);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<"http" | "stdio">("http");
   const [name, setName] = useState("");
@@ -323,6 +325,15 @@ function Connections({ bot }: { bot: string }) {
     setAdding(false);
     setName(""), setUrl(""), setHeaders(""), setCommand(""), setArgs(""), setErr("");
   };
+  /** Opens the service's own sign-in window, then watches until the connection comes alive (or the window closes). */
+  const signIn = (id: string) => {
+    const w = window.open(`/api/mcp/oauth/start?bot=${bot}&id=${id}`, "ghostdesk-signin", "width=520,height=720");
+    const t = setInterval(async () => {
+      await load();
+      if (!w || w.closed) clearInterval(t);
+    }, 2000);
+    setTimeout(() => clearInterval(t), 5 * 60_000);
+  };
   const toggle = async (id: string, enabled: boolean) => {
     const res = await fetch(`/api/mcp?bot=${bot}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, enabled }) });
     if (res.ok) setConns((await res.json()).connections);
@@ -350,11 +361,16 @@ function Connections({ bot }: { bot: string }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-medium">{c.name}</p>
                 <p className="truncate text-[12px] text-faint">
-                  {c.status === "connected" ? `${c.tools.length} ${c.tools.length === 1 ? "ability" : "abilities"}` : c.status === "off" ? "Off" : c.status}
+                  {c.status === "connected" ? `${c.tools.length} ${c.tools.length === 1 ? "ability" : "abilities"}` : c.status === "off" ? "Off" : c.status === "sign-in" ? "Needs you to sign in" : c.status}
                   {" · "}
                   {c.type === "stdio" ? c.command : c.url}
                 </p>
               </div>
+              {c.status === "sign-in" && (
+                <button onClick={() => signIn(c.id)} className="btn-primary h-8 shrink-0 text-[13px]">
+                  Sign in
+                </button>
+              )}
               <button onClick={() => remove(c.id, c.name)} className="shrink-0 text-[12px] text-faint hover:text-negative" aria-label={`Disconnect ${c.name}`}>
                 Remove
               </button>
@@ -414,13 +430,27 @@ function Connections({ bot }: { bot: string }) {
         ) : (
           conns && (
             <div className="border-t border-rule px-4 py-2">
-              <button onClick={() => setAdding(true)} className="btn-ghost -ml-3 h-8 text-[13px]">
+              <button onClick={() => setGallery(true)} className="btn-ghost -ml-3 h-8 text-[13px]">
                 Add a connection
+              </button>
+              <button onClick={() => setAdding(true)} className="btn-ghost h-8 text-[13px] text-faint">
+                Advanced
               </button>
             </div>
           )
         )}
       </div>
+      {gallery && (
+        <Connectors
+          bot={bot}
+          onClose={() => setGallery(false)}
+          onAdded={(list, s) => {
+            setConns(list as ConnInfo[]);
+            setGallery(false);
+            if (s) signIn(s.id);
+          }}
+        />
+      )}
     </section>
   );
 }

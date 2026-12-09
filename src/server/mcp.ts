@@ -1,10 +1,11 @@
-import { createMCPClient, type MCPClient, type MCPTransport } from "@ai-sdk/mcp";
+import { auth, createMCPClient, UnauthorizedError, type MCPClient, type MCPTransport } from "@ai-sdk/mcp";
 import { StdioMCPTransport } from "@ai-sdk/mcp/mcp-stdio";
 import { randomBytes } from "node:crypto";
 import os from "node:os";
 import type { ToolSet } from "ai";
 import { requireBot } from "./brain";
 import { getSetting, setSetting } from "./db";
+import { clearAuth, oauthProvider, patchAuth, presetClient, readAuth } from "./mcp-oauth";
 import { BUILTIN_TOOL_NAMES } from "./tools";
 
 /**
@@ -22,8 +23,12 @@ export type Connection = {
   command?: string;
   args?: string[];
   env?: Record<string, string>;
+  /** Signs in through the browser ("Allow access"); the tokens live encrypted in mcp-oauth, never here. */
+  oauth?: boolean;
   enabled: boolean;
 };
+/** What a new connection may carry on top of a Connection: a client id (and secret) for services that do not register clients automatically. */
+export type NewConnection = Partial<Connection> & { clientId?: string; clientSecret?: string };
 /** What the UI sees: header and env values stay on the server. */
 export type PublicConnection = Omit<Connection, "headers" | "env"> & { headers: string[]; env: string[]; status: string; tools: string[] };
 
@@ -46,7 +51,7 @@ export function listConnections(bot: string): Connection[] {
   return load().filter((c) => c.bot === requireBot(bot));
 }
 
-export function addConnection(bot: string, input: Partial<Connection>): Connection {
+export function addConnection(bot: string, input: NewConnection): Connection {
   requireBot(bot);
   const name = String(input.name ?? "").trim().slice(0, 40);
   if (!name) throw new Error("Give the connection a name");
@@ -62,6 +67,11 @@ export function addConnection(bot: string, input: Partial<Connection>): Connecti
     if (!/^https?:$/.test(u.protocol)) throw new Error("The server address must be http(s)");
     c.url = u.toString();
     if (input.headers && Object.keys(input.headers).length) c.headers = input.headers;
+    if (input.oauth === true) {
+      c.oauth = true;
+      const id = String(input.clientId ?? "").trim();
+      if (id) presetClient(c.id, id, String(input.clientSecret ?? "").trim() || undefined);
+    }
   }
   save([...load(), c]);
   return c;
@@ -69,7 +79,40 @@ export function addConnection(bot: string, input: Partial<Connection>): Connecti
 
 export async function removeConnection(bot: string, id: string) {
   save(load().filter((c) => !(c.id === id && c.bot === bot)));
+  clearAuth(id);
   await drop(id);
+}
+
+const find = (bot: string, id: string) => {
+  const c = load().find((x) => x.id === id && x.bot === requireBot(bot));
+  if (!c?.oauth || !c.url) throw new Error("That connection does not sign in through the browser");
+  return c;
+};
+
+/** Begin "Allow access": returns the service's sign-in address to open, or null when the connection is already signed in. */
+export async function startSignIn(bot: string, id: string, origin: string): Promise<string | null> {
+  const c = find(bot, id);
+  patchAuth(id, { redirect: `${origin}/api/mcp/oauth/callback`, authUrl: undefined });
+  if ((await auth(oauthProvider(id), { serverUrl: c.url! })) === "AUTHORIZED") {
+    await drop(id);
+    return null;
+  }
+  const url = readAuth(id).authUrl;
+  if (!url) throw new Error("The service did not give a sign-in address");
+  const u = new URL(url);
+  if (u.protocol !== "https:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)) throw new Error("The service's sign-in address is not secure (https)");
+  return url;
+}
+
+/** The browser came back with a code. Only a sign-in this desk started (matching state) is accepted. */
+export async function finishSignIn(code: string, state: string): Promise<{ bot: string; name: string }> {
+  const c = load().find((x) => x.oauth && state && readAuth(x.id).state === state);
+  if (!c?.url) throw new Error("That sign-in was not started from this desk, or it already finished");
+  const r = await auth(oauthProvider(c.id), { serverUrl: c.url, authorizationCode: code, callbackState: state });
+  if (r !== "AUTHORIZED") throw new Error("The service did not accept the sign-in");
+  patchAuth(c.id, { state: undefined, verifier: undefined, authUrl: undefined });
+  await drop(c.id);
+  return { bot: c.bot, name: c.name };
 }
 
 export async function setConnectionEnabled(bot: string, id: string, enabled: boolean) {
@@ -89,7 +132,7 @@ function transportFor(c: Connection): MCPTransport | { type: "sse" | "http"; url
   // A local server gets only the connection's own env on top of the SDK's minimal set (PATH, HOME…), never this
   // app's .env with its model key, Telegram token and Vault secret; and it starts in your home folder, not the repo.
   if (c.type === "stdio") return new StdioMCPTransport({ command: c.command!, args: c.args, env: c.env, cwd: os.homedir() });
-  return { type: c.type, url: c.url!, headers: c.headers };
+  return { type: c.type, url: c.url!, headers: c.headers, ...(c.oauth ? { authProvider: oauthProvider(c.id) } : {}) };
 }
 
 /** Connect once per connection, within CONNECT_MS; a failure is reported as status and retried on the next run. */
@@ -138,12 +181,13 @@ export async function connectionStatus(bot: string): Promise<PublicConnection[]>
   for (const c of listConnections(bot)) {
     const base = { ...c, headers: Object.keys(c.headers ?? {}), env: Object.keys(c.env ?? {}) };
     if (!c.enabled) out.push({ ...base, status: "off", tools: [] });
+    else if (c.oauth && !readAuth(c.id).tokens) out.push({ ...base, status: "sign-in", tools: [] }); // no point dialling a server that will answer 401
     else {
       try {
         const l = await connect(c);
         out.push({ ...base, status: "connected", tools: Object.keys(l.tools) });
       } catch (e) {
-        out.push({ ...base, status: `error: ${(e as Error).message}`, tools: [] });
+        out.push({ ...base, status: e instanceof UnauthorizedError ? "sign-in" : `error: ${(e as Error).message}`, tools: [] });
       }
     }
   }
