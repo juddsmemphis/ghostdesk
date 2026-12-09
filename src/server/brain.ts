@@ -77,7 +77,7 @@ function fillAnswers(id: string, a: Answers) {
   // One pass with a function: an answer containing "$" or "{{scar}}" is inserted as plain text and never substituted again.
   const filled = soul.replace(/\{\{(client|business|tribal|scar|wildcard)\}\}/g, (_m, key: keyof Answers) => {
     const given = (a[key] ?? "").trim().slice(0, ANSWER_MAX);
-    return key === "client" ? given || id : given ? bullets(given) : NOT_YET;
+    return key === "client" ? given.replace(/\s+/g, " ").slice(0, 80) || id : given ? bullets(given) : NOT_YET; // the name stays one short line, so it cannot add headings
   });
   fs.writeFileSync(file, filled);
 }
