@@ -170,15 +170,14 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
                       <p className="text-[12px] text-muted">{r.blurb}</p>
                       {!ready && <p className="text-[12px] text-warning">Needs {r.needs!.label} connected first.</p>}
                     </div>
-                    {ready ? (
-                      <button onClick={() => (setPreset(r), setPicking(false), setAdding(true))} className="btn-ghost h-8 shrink-0 text-[13px]">
-                        Use
-                      </button>
-                    ) : (
-                      <button onClick={() => (setPicking(false), document.getElementById("connected-apps")?.scrollIntoView({ behavior: "smooth" }))} className="btn-ghost h-8 shrink-0 text-[13px]">
+                    {!ready && (
+                      <button onClick={() => (setPicking(false), document.getElementById("connected-apps")?.scrollIntoView({ behavior: "smooth" }))} aria-label={`Connect ${r.needs!.label}`} className="btn-ghost h-8 shrink-0 text-[13px]">
                         Connect
                       </button>
                     )}
+                    <button onClick={() => (setPreset(r), setPicking(false), setAdding(true))} aria-label={`Use ${r.title}`} className="btn-ghost h-8 shrink-0 text-[13px] text-faint">
+                      {ready ? "Use" : "Use anyway"}
+                    </button>
                   </div>
                 );
               })}

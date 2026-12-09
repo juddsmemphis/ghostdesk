@@ -15,7 +15,7 @@ export const RECIPES: Recipe[] = [
   {
     id: "brief",
     title: "Morning brief",
-    blurb: "A short summary of what is in its files and what it should remember, every weekday.",
+    blurb: "A short summary of what it remembers and what is in its files, every weekday. Its computer needs to be awake to list the files.",
     name: "Morning brief",
     when: "weekdays",
     time: "08:00",
@@ -24,7 +24,7 @@ export const RECIPES: Recipe[] = [
   {
     id: "email",
     title: "Email check",
-    blurb: "Looks through new email and lists what needs a reply. It asks you to approve reading your mail each time, and never sends anything.",
+    blurb: "Looks through new email and lists what needs a reply. It asks you to approve reading your mail each time, and won't send anything without asking you.",
     name: "Email check",
     when: "weekdays",
     time: "08:00",
@@ -44,11 +44,11 @@ export const RECIPES: Recipe[] = [
   {
     id: "watch",
     title: "Watch a web page",
-    blurb: "Checks a page every day and tells you what changed. Replace the address in the text before saving.",
+    blurb: "Checks a page every day and tells you what changed. It asks before saving its notes each time. Replace the address in the text before saving.",
     name: "Page watch",
     when: "daily",
     time: "09:00",
-    prompt: "Open https://example.com in your computer and read it. Compare it with what you saved last time in /workspace/page-watch.txt, tell me what changed, then save a short summary of the page there.",
+    prompt: "Read https://example.com. Compare it with what you saved last time in /workspace/page-watch.txt, tell me what changed, then save a short summary of the page there.",
   },
   {
     id: "tidy",
