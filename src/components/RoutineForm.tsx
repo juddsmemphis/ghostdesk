@@ -115,7 +115,7 @@ export function RoutineForm({ bot, models, onSaved, onCancel }: Props) {
           Cancel
         </button>
         <button disabled={busy || !name.trim() || !prompt.trim()} className="btn-primary">
-          {busy ? "Saving…" : "Save routine"}
+          {busy ? "Saving…" : "Save job"}
         </button>
       </div>
     </form>

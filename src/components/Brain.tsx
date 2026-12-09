@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const FILES = ["SOUL.md", "MEMORY.md", "ROUTINES.md", "TEAM.md", "PROTOCOL.md"];
+/** What each file is called on screen. The file name stays visible in the line beneath, for anyone who edits them on disk. */
+const NAME: Record<string, string> = { "SOUL.md": "Who it is", "MEMORY.md": "What it remembers", "ROUTINES.md": "Its schedule", "TEAM.md": "Team notes", "PROTOCOL.md": "House rules" };
 const WHAT: Record<string, string> = {
   "SOUL.md": "Who this bot is and its rules.",
   "MEMORY.md": "What it remembers between chats.",
@@ -68,7 +70,7 @@ export function Brain({ bot }: { bot: string }) {
       <div className="flex items-center gap-1 px-5 pt-3">
         {FILES.map((f) => (
           <button key={f} onClick={() => setFile(f)} className={`chip ${f === file ? "bg-raised text-ink" : "text-faint hover:text-muted"}`}>
-            {f.replace(".md", "")}
+            {NAME[f]}
           </button>
         ))}
         <button onClick={save} disabled={!dirty} className="btn-primary ml-auto h-8">
@@ -76,7 +78,7 @@ export function Brain({ bot }: { bot: string }) {
         </button>
       </div>
       <p className="flex items-center gap-2 px-5 pt-2 text-[12px] text-faint">
-        {WHAT[file]}
+        {WHAT[file]} <span className="text-faint/70">({file})</span>
         {file === "PROTOCOL.md" && (
           <button onClick={toggle} className={`chip ${enabled ? "bg-raised text-ink" : "text-warning"}`} title="Switch the protocol off for this bot to compare its answers with and without it">
             {enabled ? "On for this bot" : "Off for this bot"}

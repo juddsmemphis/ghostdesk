@@ -2,7 +2,17 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { createOllama } from "ollama-ai-provider-v2";
 import { getSetting } from "./db";
 
-export type ModelOption = { id: string; label: string };
+/** `name` is what the menu shows; `tier` groups it (free, paid, or running on this computer); `label` keeps the technical form. */
+export type ModelOption = { id: string; label: string; name: string; tier: "free" | "paid" | "local" };
+
+/** "nvidia/nemotron-3-ultra-550b-a55b:free" becomes "Nemotron 3 Ultra"; "anthropic/claude-sonnet-4.5" becomes "Claude Sonnet 4.5". */
+export function friendlyModelName(raw: string): string {
+  const id = raw.replace(/^(openrouter|ollama):/, "");
+  if (id === "openrouter/auto") return "Auto (picks for you)";
+  if (id === "openrouter/free") return "Any free model (picks for you)";
+  const words = id.split("/").pop()!.replace(/:free$/, "").split(/[-_]/).filter((w) => w && w.toLowerCase() !== "it" && !/^a?\d+(\.\d+)?b$/i.test(w) && !/^v?\d{8}$/.test(w));
+  return words.map((w) => (/^\d/.test(w) ? w : /^(gpt|llm)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(" ") || id;
+}
 
 /** From .env, or pasted into the setup card in the UI (stored in the local SQLite settings table). */
 export const openrouterKey = () => process.env.OPENROUTER_API_KEY || getSetting("openrouter_key") || "";
@@ -90,13 +100,13 @@ export async function listModels(): Promise<ModelOption[]> {
   if (openrouterKey()) {
     const free = (await bestFreeModel()).replace(/^openrouter:/, "");
     const chosen = process.env.OPENROUTER_MODELS?.split(",").map((s) => s.trim()).filter(Boolean) ?? PAID_SUGGESTIONS;
-    out.push({ id: `openrouter:${free}`, label: `OpenRouter · ${free} (free, default)` });
-    for (const m of chosen) if (m !== free) out.push({ id: `openrouter:${m}`, label: `OpenRouter · ${m}` });
+    out.push({ id: `openrouter:${free}`, label: `OpenRouter · ${free} (free, default)`, name: friendlyModelName(free), tier: "free" });
+    for (const m of chosen) if (m !== free) out.push({ id: `openrouter:${m}`, label: `OpenRouter · ${m}`, name: friendlyModelName(m), tier: m.endsWith(":free") || m === "openrouter/free" ? "free" : "paid" });
   }
   try {
     const res = await fetch(`${ollamaUrl()}/api/tags`, { signal: AbortSignal.timeout(1500) });
     const { models } = (await res.json()) as { models: { name: string }[] };
-    for (const m of models) out.push({ id: `ollama:${m.name}`, label: `Ollama · ${m.name}` });
+    for (const m of models) out.push({ id: `ollama:${m.name}`, label: `Ollama · ${m.name}`, name: friendlyModelName(m.name), tier: "local" });
   } catch {
     // Ollama not running: just no local models in the list.
   }

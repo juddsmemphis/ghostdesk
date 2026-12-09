@@ -1,12 +1,15 @@
 import { botOf, fail } from "@/server/http";
-import { addConnection, connectionStatus, type NewConnection, removeConnection, setConnectionEnabled } from "@/server/mcp";
+import { addConnection, connectionStatus, listConnections, type NewConnection, removeConnection, setConnectionEnabled } from "@/server/mcp";
 
 export const dynamic = "force-dynamic";
 
 /** `?bot=`: this bot's connections with live status and tool names (header values never included). */
 export async function GET(req: Request) {
   try {
-    return Response.json({ connections: await connectionStatus(botOf(req)) });
+    const bot = botOf(req);
+    // ?names=1: just the names of what is switched on, without contacting any server (the chat uses it to suggest things to ask).
+    if (new URL(req.url).searchParams.get("names")) return Response.json({ names: listConnections(bot).filter((c) => c.enabled).map((c) => c.name) });
+    return Response.json({ connections: await connectionStatus(bot) });
   } catch (e) {
     return fail(e);
   }

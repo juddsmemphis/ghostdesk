@@ -8,6 +8,18 @@ import { ago } from "./Rail";
 import { RoutineForm } from "./RoutineForm";
 
 const TABS = ["Activity", "Library", "Brain"] as const;
+/** What each tab is called on screen; the technical name stays in the code and the docs. */
+const TAB_NAME: Record<(typeof TABS)[number], string> = { Activity: "Activity", Library: "Library", Brain: "Personality" };
+
+/** A section heading: the plain name first, the technical name small after it so power users still find things. */
+function Label({ plain, tech, className = "" }: { plain: string; tech?: string; className?: string }) {
+  return (
+    <h3 className={`section-label ${className}`}>
+      <span className="text-[13px] font-medium text-muted">{plain}</span>
+      {tech && <span> · {tech}</span>}
+    </h3>
+  );
+}
 type Tab = (typeof TABS)[number];
 
 type RoutineInfo = { errors: string[]; routines: { name: string; cron: string; when: string; paused: boolean; last: { at: number; ok: boolean; error?: string } | null }[] };
@@ -47,7 +59,7 @@ export function Profile({ bot, computer, screenOpen, onToggleScreen, onClose }: 
       <div className="flex gap-1 px-5" role="tablist">
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)} className={`tab ${t === tab ? "text-ink" : "text-faint hover:text-muted"}`}>
-            {t}
+            {TAB_NAME[t]}
           </button>
         ))}
       </div>
@@ -96,14 +108,14 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
   return (
     <div className="space-y-5 px-5 py-4">
       <section>
-        <h3 className="section-label">Routines</h3>
+        <Label plain="Scheduled jobs" tech="Routines" />
         <div className="card">
           {!info ? (
             <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
           ) : info.routines.length === 0 && !adding ? (
             <div className="px-4 py-4">
-              <p className="text-[14px]">No routines yet.</p>
-              <p className="mt-1 text-[13px] text-muted">A routine is a task this bot does on a schedule, like a morning summary or a daily check on a site.</p>
+              <p className="text-[14px]">No scheduled jobs yet.</p>
+              <p className="mt-1 text-[13px] text-muted">A scheduled job is something this bot does by itself on a timetable, like a morning summary or a daily check on a website.</p>
             </div>
           ) : (
             info.routines.map((r) => (
@@ -143,10 +155,10 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
             info && (
               <div className="flex items-center gap-3 border-t border-rule px-4 py-2">
                 <button onClick={() => setAdding(true)} className="btn-ghost -ml-3 h-8 text-[13px]">
-                  Add a routine
+                  Add a scheduled job
                 </button>
                 <button onClick={onBrain} className="ml-auto text-[12px] text-faint hover:text-muted">
-                  Edit the file
+                  Edit the schedule file
                 </button>
               </div>
             )
@@ -158,7 +170,7 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
       <Connections bot={bot} />
 
       <section>
-        <h3 className="section-label">Computer</h3>
+        <Label plain="Its computer" />
         <div className="card flex items-center gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-medium">Linux desktop</p>
@@ -216,14 +228,14 @@ function Triggers({ bot }: { bot: string }) {
 
   return (
     <section>
-      <h3 className="section-label">Triggers</h3>
+      <Label plain="When something happens" tech="Triggers" />
       <div className="card">
         {hooks === null ? (
           <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
         ) : hooks.length === 0 && !adding && !created ? (
           <div className="px-4 py-4">
-            <p className="text-[14px]">No triggers yet.</p>
-            <p className="mt-1 text-[13px] text-muted">A trigger is a web address. Anything posted to it (a form service, a payment, a new email via Zapier or a script) wakes this bot with your instructions.</p>
+            <p className="text-[14px]">Nothing set up yet.</p>
+            <p className="mt-1 text-[13px] text-muted">This gives the bot a web address. When another service sends something to it (a form, a payment, a new email through Zapier), the bot wakes up and follows your instructions.</p>
           </div>
         ) : (
           hooks.map((h) => (
@@ -278,7 +290,7 @@ function Triggers({ bot }: { bot: string }) {
           hooks && (
             <div className="border-t border-rule px-4 py-2">
               <button onClick={() => (setAdding(true), setCreated(null))} className="btn-ghost -ml-3 h-8 text-[13px]">
-                Add a trigger
+                Add something that wakes it
               </button>
             </div>
           )
@@ -346,14 +358,14 @@ function Connections({ bot }: { bot: string }) {
 
   return (
     <section>
-      <h3 className="section-label">Connections</h3>
+      <Label plain="Connected apps" tech="Connections" />
       <div className="card">
         {conns === null ? (
           <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
         ) : conns.length === 0 && !adding ? (
           <div className="px-4 py-4">
             <p className="text-[14px]">Nothing connected yet.</p>
-            <p className="mt-1 text-[13px] text-muted">Plug in anything that speaks MCP: Google Drive, a notes vault, a database, GitHub. Its abilities show up for this bot, and every use asks you first.</p>
+            <p className="mt-1 text-[13px] text-muted">Connect an app such as Gmail, Google Drive, Notion or GitHub. What it can do shows up for this bot, and every use asks you first. (Anything that speaks MCP works.)</p>
           </div>
         ) : (
           conns.map((c) => (
@@ -497,7 +509,7 @@ function Knowledge({ bot }: { bot: string }) {
 
   return (
     <section>
-      <h3 className="section-label">Knowledge · kept for good</h3>
+      <Label plain="Documents it keeps for good" tech="Knowledge" />
       <div className="card">
         {items === null ? (
           <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
@@ -550,7 +562,7 @@ function Library({ bot }: { bot: string }) {
   return (
     <div className="space-y-5 px-5 py-4">
       <Knowledge bot={bot} />
-      <h3 className="section-label -mb-3">Workspace · the bot's own files</h3>
+      <Label plain="Its files" tech="Workspace" className="-mb-3" />
       <div className="flex gap-1">
         {(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((k) => (
           <button key={k} onClick={() => setKind(k)} className={`chip ${k === kind ? "bg-raised text-ink" : "text-faint hover:text-muted"}`}>
@@ -564,7 +576,7 @@ function Library({ bot }: { bot: string }) {
         ) : shown.length === 0 ? (
           <div className="px-4 py-4">
             <p className="text-[14px]">Nothing here yet.</p>
-            <p className="mt-1 text-[13px] text-muted">Files the bot saves in its workspace, and files you attach in the chat, show up here.</p>
+            <p className="mt-1 text-[13px] text-muted">Files the bot saves, and files you attach in the chat, show up here.</p>
           </div>
         ) : (
           shown.map((f) => (

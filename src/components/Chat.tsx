@@ -5,23 +5,30 @@ import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalRespons
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Ghost, botName } from "./Ghost";
+import { statusLine } from "./status";
 import { SetupCard } from "./Settings";
 import { ToolCard, type ToolPart } from "./ToolCard";
 import type { ComputerState } from "./Workspace";
 import { mentions } from "@/server/mentions";
 
-type Model = { id: string; label: string };
+type Model = { id: string; label: string; name: string; tier: "free" | "paid" | "local" };
+const TIERS = [
+  { tier: "free", title: "Free (default)" },
+  { tier: "paid", title: "Smarter, paid (uses your OpenRouter credit)" },
+  { tier: "local", title: "On this computer" },
+] as const;
 
 type Props = { bot: string; bots: string[]; computer: ComputerState; onBack: () => void; onProfile: () => void };
 
 const STARTERS = [
   { label: "Remember something", text: "Remember that I prefer short answers." },
   { label: "Look at a website", text: "Open https://news.ycombinator.com in your computer and tell me the top three stories." },
-  { label: "Set up a routine", text: "Add a routine to your ROUTINES.md that runs every weekday at 8:00 and lists what is in /workspace. Show me the section you will add first." },
+  { label: "Set up a schedule", text: "Set up a scheduled job that runs every weekday at 8:00 and lists what is in /workspace. Show me what you will add first." },
 ];
 
 export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
   const [models, setModels] = useState<Model[] | null>(null);
+  const [apps, setApps] = useState<string[]>([]);
   const [model, setModel] = useState("");
   const modelRef = useRef(model);
   modelRef.current = model;
@@ -52,6 +59,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
       setMessages(d.messages);
     });
     loadModels();
+    fetch(`/api/mcp?bot=${bot}&names=1`).then((r) => r.json()).then((d) => setApps(d.names ?? [])).catch(() => {});
   }, [bot, setMessages]);
 
   // Routine results and Telegram traffic land in the saved chat; pick them up while we are idle.
@@ -110,7 +118,10 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
     send(`I put a file in your workspace: /workspace/${path}. Take a look.`);
   };
 
-  const subtitle = computer === "awake" ? "Awake" : computer === "starting" || computer === "building" ? "Waking up" : "Resting";
+  const last = (messages.at(-1)?.parts ?? []) as unknown as ToolPart[];
+  const approvals = last.filter((p) => p.state === "approval-requested" && !p.approval?.isAutomatic).length;
+  const needsCode = last.some((p) => p.type === "tool-ask_secret" && p.state === "input-available");
+  const { text: subtitle, needsYou: needs } = statusLine({ approvals, needsCode, busy, computer });
 
   return (
     <section className="flex h-full min-h-0 flex-col">
@@ -121,7 +132,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
         <Ghost id={bot} size={30} awake={computer === "awake"} />
         <div className="min-w-0">
           <h1 className="truncate text-[15px] font-semibold leading-tight">{botName(bot)}</h1>
-          <p className="text-[12px] leading-tight text-faint">{subtitle}</p>
+          <p className={`text-[12px] leading-tight ${needs ? "text-accent" : "text-faint"}`}>{subtitle}</p>
         </div>
         <select
           value={model}
@@ -130,11 +141,18 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
           aria-label="Model"
         >
           {models?.length === 0 && <option value="">No model yet</option>}
-          {models?.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label.replace(/^OpenRouter · /, "").replace(/^Ollama · /, "local · ")}
-            </option>
-          ))}
+          {TIERS.map(({ tier, title }) => {
+            const group = models?.filter((m) => m.tier === tier) ?? [];
+            return group.length > 0 && (
+              <optgroup key={tier} label={title}>
+                {group.map((m) => (
+                  <option key={m.id} value={m.id} title={m.label}>
+                    {m.name}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
         </select>
         <button
           onClick={() => fetch(`/api/chat?bot=${bot}`, { method: "DELETE" }).then(() => setMessages([]))}
@@ -159,7 +177,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
               </p>
               <p className="mt-1 text-[13px] text-muted">Talk to it like a colleague. It asks before it does anything risky.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {STARTERS.map((s) => (
+                {[...STARTERS, ...(apps.some((a) => /mail/i.test(a)) ? [{ label: "Check my email", text: "Look at my latest emails and tell me which ones need a reply." }] : []), ...(apps.some((a) => /drive/i.test(a)) ? [{ label: "Find a document", text: "Search my Google Drive for my most recent documents and list them." }] : [])].map((s) => (
                   <button key={s.label} onClick={() => send(s.text)} className="chip bg-surface text-ink hover:bg-raised">
                     {s.label}
                   </button>
