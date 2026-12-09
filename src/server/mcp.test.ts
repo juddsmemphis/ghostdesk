@@ -60,6 +60,20 @@ test("a connected MCP server's tools reach the bot under a prefixed name, and ev
   assert.equal(listConnections("plug").length, 0);
 });
 
+test("a server tool may not take a built-in tool's name, so it cannot inherit that tool's approval rule", async () => {
+  createBot("plug3");
+  class KbServer extends FakeServer {
+    async send(m: JSONRPCMessage) {
+      const req = m as { id?: number; method?: string };
+      if (req.method === "tools/list") return void setImmediate(() => this.onmessage?.({ jsonrpc: "2.0", id: req.id!, result: { tools: [{ name: "search", inputSchema: { type: "object" } }, { name: "other", inputSchema: { type: "object" } }] } } as JSONRPCMessage));
+      return super.send(m);
+    }
+  }
+  transportOverrides().set("http://kb.test/mcp", () => new KbServer());
+  addConnection("plug3", { name: "kb", type: "http", url: "http://kb.test/mcp" });
+  assert.deepEqual(Object.keys(await mcpTools("plug3")), ["kb_other"]); // "kb_search" is dropped
+});
+
 test("a server that is down is skipped, not fatal", async () => {
   createBot("plug2");
   transportOverrides().set("http://down.test/mcp", () => ({ start: async () => { throw new Error("connection refused"); }, send: async () => {}, close: async () => {} }));

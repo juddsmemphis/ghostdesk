@@ -11,6 +11,7 @@
     "test": "node --import tsx --test src/server/gate.test.ts src/server/slice3.test.ts src/server/telegram.test.ts src/server/phase1.test.ts src/server/phase2.test.ts src/server/phase3.test.ts src/server/digest.test.ts src/server/hooks.test.ts src/server/knowledge.test.ts src/server/mcp.test.ts"
   },
   "dependencies": {
+    "@ai-sdk/mcp": "^2.0.108",
     "@ai-sdk/react": "^4.0.192",
     "@openrouter/ai-sdk-provider": "^3.1.0",
     "ai": "^7.0.187",

@@ -8,7 +8,9 @@ import { resolveVaultRefs, scrubValues, usesVault } from "./vault";
 
 type Gate<I> = boolean | ((input: I) => boolean);
 const gates = new Map<string, Gate<never>>();
-const builtin = new Set<string>();
+/** Every tool defined here. Anything else the model can call comes from a connected MCP server and always asks. */
+export const BUILTIN_TOOL_NAMES = new Set(["get_time", "remember", "share", "kb_search", "kb_read", "kb_add", "kb_remove", "run_bash", "browse_web", "ask_bot"]);
+const builtin = BUILTIN_TOOL_NAMES;
 
 /**
  * Define a tool. `requiresApproval` (true, or a function of the input for per-call decisions) is enforced

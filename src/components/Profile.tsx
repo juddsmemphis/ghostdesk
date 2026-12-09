@@ -304,7 +304,13 @@ function Connections({ bot }: { bot: string }) {
   const load = useCallback(async () => setConns((await (await fetch(`/api/mcp?bot=${bot}`)).json()).connections ?? []), [bot]);
   useEffect(() => void load(), [load]);
 
-  const parseLines = (s: string) => Object.fromEntries(s.split("\n").map((l) => l.split(/:\s*/, 2)).filter(([k, v]) => k?.trim() && v !== undefined).map(([k, v]) => [k.trim(), v]));
+  const parseLines = (s: string) =>
+    Object.fromEntries(
+      s
+        .split("\n")
+        .map((l) => [l.slice(0, l.indexOf(":")).trim(), l.slice(l.indexOf(":") + 1).trim()])
+        .filter(([k]) => k),
+    );
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -384,6 +390,7 @@ function Connections({ bot }: { bot: string }) {
               </>
             ) : (
               <>
+                <p className="text-[12px] text-faint">A local command runs on this computer with your account and can do anything you can. Connect only programs you trust.</p>
                 <label className="block text-[13px] text-muted">
                   Command
                   <input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" className="field mt-1 font-mono text-[13px]" />

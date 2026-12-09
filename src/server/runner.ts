@@ -23,7 +23,7 @@ export function approvalSecret(): string {
  * forwards any pending approval cards to Telegram. Used by the chat route, routines and Telegram approvals.
  */
 export async function startRun(bot: string, messages: UIMessage[], model: LanguageModel, askDepth = 0) {
-  const tools = { ...makeTools(bot, askDepth), ...(await mcpTools(bot)) };
+  const tools = { ...(await mcpTools(bot)), ...makeTools(bot, askDepth) }; // built-ins win: a server tool may never take a built-in name and its approval rule
   const result = streamText({
     model,
     instructions: [systemPrompt(bot), knowledgePrompt(bot), vaultPrompt()].filter(Boolean).join("\n\n---\n\n"),
