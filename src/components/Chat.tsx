@@ -5,6 +5,7 @@ import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalRespons
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Ghost, botName } from "./Ghost";
+import { GettingStarted } from "./GettingStarted";
 import { statusLine } from "./status";
 import { SetupCard } from "./Settings";
 import { ToolCard, type ToolPart } from "./ToolCard";
@@ -169,6 +170,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6">
         <div className="mx-auto max-w-3xl space-y-5">
           {models && models.length === 0 && <SetupCard onDone={() => loadModels()} />}
+          {models && models.length > 0 && <GettingStarted bot={bot} refresh={busy} onSend={send} onProfile={onProfile} />}
           {messages.length === 0 && models && models.length > 0 && (
             <div className="py-10 text-center">
               <Ghost id={bot} size={64} awake={computer === "awake"} className="mx-auto" />

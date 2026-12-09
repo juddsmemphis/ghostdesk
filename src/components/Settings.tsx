@@ -41,11 +41,11 @@ export function SetupCard({ onDone }: { onDone: () => void }) {
     <div className="mx-auto max-w-lg rounded-card bg-surface p-6">
       <h2 className="text-[20px] font-semibold">Give your ghost a brain</h2>
       <p className="mt-1 text-[14px] text-muted">
-        GhostDesk needs a model to think with. The quickest way is an{" "}
+        GhostDesk needs a model to think with. It is free to start: a free{" "}
         <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer" className="underline underline-offset-2">
           OpenRouter key
-        </a>
-        , which gives you every major model behind one key. Paste it here; it stays on this machine.
+        </a>{" "}
+        unlocks free models, and the same key lets you switch to smarter paid ones later. Paste it here; it stays on this machine.
       </p>
       <div className="mt-4">
         <KeyForm onSaved={onDone} />
