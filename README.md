@@ -93,6 +93,8 @@ Open <http://localhost:3000>, pick a model in the header and say hello. To keep 
 
 ## Using it
 
+New to it? A new bot opens with a **Getting started** card: say hello, teach it one thing, connect an app, give it a scheduled job. Each step ticks itself when you do it. **Help** (bottom left) answers what each part is, why it asked you, what it can see and how to stop it. The panel sections use plain names, with the technical name beside them: Scheduled jobs (Routines), When something happens (Triggers), Connected apps (Connections), Documents it keeps for good (Knowledge), Its files (Workspace), and the Personality tab (Brain in the code). **Add a scheduled job** starts from ready-made jobs such as a morning brief or an email check.
+
 | Where | What you do |
 | --- | --- |
 | Chat header | Switch or create bots (**+**), choose the model, clear the chat |

@@ -6,11 +6,11 @@ import { test } from "node:test";
 import type { UIMessage } from "ai";
 import { appendMemory, botDir, createBot, listBots, readBrain, writeBrain } from "./brain";
 import { loadChat, mergeMessages } from "./db";
-import { parseRoutines } from "./routines";
+import { addRoutine, parseRoutines } from "./routines";
 import { answerApproval } from "./runner";
 import { routineStatus, runRoutine, scheduledCount, syncBot } from "./scheduler";
 import { parseCallback } from "./telegram";
-import { textModel } from "./test-mock";
+import { rememberModel, textModel } from "./test-mock";
 
 const msg = (id: string, text: string, role: "user" | "assistant" = "user"): UIMessage => ({ id, role, parts: [{ type: "text", text }] });
 
@@ -124,4 +124,15 @@ test("a routine posts its prompt and the answer into the chat, and failures are 
   const last = loadChat("runner").messages.at(-1)!;
   assert.equal(last.role, "assistant");
   assert.match((last.parts[0] as { text: string }).text, /Routine "Broken" failed: Unknown model/);
+});
+
+test("a routine stopped at an approval card says so, and does not stack another card on top of it", async () => {
+  createBot("waiter");
+  const r = { name: "Needs you", cron: "0 8 * * *", prompt: "remember something" };
+  await runRoutine("waiter", r, rememberModel());
+  writeBrain("waiter", "ROUTINES.md", addRoutine("# Routines\n", r));// so the run record shows in the status
+  assert.equal(routineStatus("waiter").routines[0].last?.waiting, true);
+  const before = loadChat("waiter").messages.length;
+  await runRoutine("waiter", r, rememberModel()); // the card is still unanswered: skipped
+  assert.equal(loadChat("waiter").messages.length, before);
 });

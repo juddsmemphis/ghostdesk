@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BotSummary } from "@/server/summary";
 import { Chat } from "./Chat";
 import { Computer } from "./Computer";
+import { HelpDialog } from "./Help";
 import { NewBot } from "./NewBot";
 import { Profile } from "./Profile";
 import { Rail } from "./Rail";
@@ -39,6 +40,7 @@ export function Workspace() {
   const [newBot, setNewBot] = useState(false);
   const [settings, setSettings] = useState(false);
   const [vault, setVault] = useState(false);
+  const [help, setHelp] = useState(false);
   const [computer, setComputer] = useState<ComputerStatus | null>(null);
   const [settingsVersion, setSettingsVersion] = useState(0);
   const seen = useRef<Record<string, number>>({});
@@ -116,7 +118,7 @@ export function Workspace() {
   return (
     <main className="grid h-screen grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)] desk:grid-cols-[280px_minmax(0,1fr)_340px]">
       <div className={`${railCls} min-h-0 min-w-0 flex-col`}>
-        <Rail bots={bots} current={bot} unread={unread} onPick={choose} onNew={() => setNewBot(true)} onSettings={() => setSettings(true)} onVault={() => setVault(true)} />
+        <Rail bots={bots} current={bot} unread={unread} onPick={choose} onNew={() => setNewBot(true)} onSettings={() => setSettings(true)} onVault={() => setVault(true)} onHelp={() => setHelp(true)} />
       </div>
 
       <div className={`${mainCls} min-h-0 min-w-0 flex-col`}>
@@ -139,6 +141,7 @@ export function Workspace() {
       </div>
 
       {newBot && <NewBot templates={templates} onCreate={create} onClose={() => setNewBot(false)} />}
+      {help && <HelpDialog onClose={() => setHelp(false)} />}
       {vault && <VaultDialog bots={(bots ?? []).map((b) => b.id)} onClose={() => setVault(false)} />}
       {settings && <SettingsDialog onClose={() => setSettings(false)} onChanged={() => setSettingsVersion((v) => v + 1)} />}
     </main>

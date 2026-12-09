@@ -3,6 +3,7 @@
 import { Connectors } from "./Connectors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Brain } from "./Brain";
+import { Hint } from "./Help";
 import { RECIPES, type Recipe, recipeReady } from "./recipes";
 import { Ghost, botName } from "./Ghost";
 import { ago } from "./Rail";
@@ -13,17 +14,18 @@ const TABS = ["Activity", "Library", "Brain"] as const;
 const TAB_NAME: Record<(typeof TABS)[number], string> = { Activity: "Activity", Library: "Library", Brain: "Personality" };
 
 /** A section heading: the plain name first, the technical name small after it so power users still find things. */
-function Label({ plain, tech, className = "" }: { plain: string; tech?: string; className?: string }) {
+function Label({ plain, tech, hint, className = "" }: { plain: string; tech?: string; hint?: string; className?: string }) {
   return (
     <h3 className={`section-label ${className}`}>
       <span className="text-[13px] font-medium text-muted">{plain}</span>
       {tech && <span> · {tech}</span>}
+      {hint && <Hint text={hint} />}
     </h3>
   );
 }
 type Tab = (typeof TABS)[number];
 
-type RoutineInfo = { errors: string[]; routines: { name: string; cron: string; when: string; paused: boolean; last: { at: number; ok: boolean; error?: string } | null }[] };
+type RoutineInfo = { errors: string[]; routines: { name: string; cron: string; when: string; paused: boolean; last: { at: number; ok: boolean; error?: string; waiting?: boolean } | null }[] };
 type FileEntry = { path: string; size: number; mtime: number };
 type ComputerState = "off" | "starting" | "awake" | "building" | "nodocker";
 
@@ -115,7 +117,7 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
   return (
     <div className="space-y-5 px-5 py-4">
       <section>
-        <Label plain="Scheduled jobs" tech="Routines" />
+        <Label plain="Scheduled jobs" tech="Routines" hint="Things the bot does by itself on a timetable. Anything risky still waits for your approval in the chat." />
         <div className="card">
           {!info ? (
             <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
@@ -131,7 +133,7 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
                   <p className="truncate text-[14px] font-medium">{r.name}</p>
                   <p className="truncate text-[12px] text-faint">
                     {r.paused ? "Paused" : r.when}
-                    {r.last && ` · ${r.last.ok ? "ran" : "failed"} ${ago(r.last.at)}`}
+                    {r.last && ` · ${r.last.waiting ? "waiting for your approval" : r.last.ok ? "ran" : "failed"} ${ago(r.last.at)}`}
                   </p>
                 </div>
                 <button onClick={() => remove(r.name)} className="shrink-0 text-[12px] text-faint hover:text-negative" aria-label={`Remove ${r.name}`}>
@@ -209,7 +211,7 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
       <Connections bot={bot} />
 
       <section>
-        <Label plain="Its computer" />
+        <Label plain="Its computer" hint="A private computer the bot uses to browse and run commands. It is separate from yours, so it only touches its own files. It sleeps when not needed." />
         <div className="card flex items-center gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-medium">Linux desktop</p>
@@ -397,7 +399,7 @@ function Connections({ bot }: { bot: string }) {
 
   return (
     <section id="connected-apps">
-      <Label plain="Connected apps" tech="Connections" />
+      <Label plain="Connected apps" tech="Connections" hint="Apps you let this bot use, like Gmail or Notion. Every time it uses one, it asks you first." />
       <div className="card">
         {conns === null ? (
           <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>

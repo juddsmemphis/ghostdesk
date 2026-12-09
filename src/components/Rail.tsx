@@ -23,9 +23,10 @@ type Props = {
   onNew: () => void;
   onSettings: () => void;
   onVault: () => void;
+  onHelp: () => void;
 };
 
-export function Rail({ bots, current, unread, onPick, onNew, onSettings, onVault }: Props) {
+export function Rail({ bots, current, unread, onPick, onNew, onSettings, onVault, onHelp }: Props) {
   return (
     <nav className="flex h-full min-h-0 flex-col border-r border-rule" aria-label="Bots">
       <div className="flex h-16 items-center gap-2 px-5">
@@ -74,6 +75,9 @@ export function Rail({ bots, current, unread, onPick, onNew, onSettings, onVault
         </button>
         <button onClick={onSettings} className="hover:text-ink">
           Settings
+        </button>
+        <button onClick={onHelp} className="ml-auto hover:text-ink">
+          Help
         </button>
       </div>
     </nav>
