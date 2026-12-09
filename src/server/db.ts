@@ -6,7 +6,7 @@ import path from "node:path";
 import type { UIMessage } from "ai";
 import { chats, settings } from "./schema";
 
-const g = globalThis as unknown as { __db?: ReturnType<typeof drizzle> };
+const g = globalThis as unknown as { __db?: ReturnType<typeof drizzle>; __sqlite?: Database.Database };
 
 function open() {
   const file = path.resolve(process.env.DATABASE_PATH || "data/ghostdesk.db");
@@ -16,11 +16,16 @@ function open() {
   sqlite.pragma("busy_timeout = 3000");
   // shortcut: inline CREATE TABLE instead of drizzle-kit migrations; add migrations when a table needs altering.
   sqlite.exec(`CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, messages TEXT NOT NULL, updated_at INTEGER NOT NULL);
-               CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
+               CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+               CREATE TABLE IF NOT EXISTS kb_items (bot TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, added_at INTEGER NOT NULL, chunks INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (bot, name));
+               CREATE VIRTUAL TABLE IF NOT EXISTS kb_chunks USING fts5(bot UNINDEXED, name UNINDEXED, idx UNINDEXED, text);`);
+  g.__sqlite = sqlite;
   return drizzle(sqlite);
 }
 
 const db = () => (g.__db ??= open());
+/** The raw connection, for the full-text search tables drizzle does not model. */
+export const sqlite = () => (db(), g.__sqlite!);
 
 export function loadChat(id: string): { messages: UIMessage[]; updatedAt: number } {
   const row = db().select().from(chats).where(eq(chats.id, id)).get();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Brain } from "./Brain";
 import { Ghost, botName } from "./Ghost";
 import { ago } from "./Rail";
@@ -286,6 +286,87 @@ function Triggers({ bot }: { bot: string }) {
   );
 }
 
+type KbItem = { name: string; size: number; addedAt: number; chunks: number };
+
+/** The bot's permanent documents. Only the user adds or removes here (or the bot, through a tool, with approval). */
+function Knowledge({ bot }: { bot: string }) {
+  const [items, setItems] = useState<KbItem[] | null>(null);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const file = useRef<HTMLInputElement>(null);
+  const load = useCallback(async () => setItems((await (await fetch(`/api/kb?bot=${bot}`)).json()).items), [bot]);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 6000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const done = async (res: Response, what: string) => {
+    setBusy("");
+    const body = await res.json();
+    if (!res.ok) return setErr(`${what}: ${body.error}`);
+    setErr("");
+    setItems(body.items);
+  };
+  const addFile = async (f: File) => {
+    setBusy(f.name);
+    const body = new FormData();
+    body.append("file", f);
+    await done(await fetch(`/api/kb?bot=${bot}`, { method: "POST", body }), f.name);
+  };
+  const addUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(url);
+    await done(await fetch(`/api/kb?bot=${bot}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) }), url);
+    setUrl("");
+  };
+  const remove = async (name: string) => {
+    if (!confirm(`Remove "${name}" from this bot's knowledge for good?`)) return;
+    await done(await fetch(`/api/kb?bot=${bot}&name=${encodeURIComponent(name)}`, { method: "DELETE" }), name);
+  };
+
+  return (
+    <section>
+      <h3 className="section-label">Knowledge · kept for good</h3>
+      <div className="card">
+        {items === null ? (
+          <p className="px-4 py-3 text-[13px] text-faint">Loading…</p>
+        ) : items.length === 0 ? (
+          <div className="px-4 py-4">
+            <p className="text-[14px]">Nothing kept yet.</p>
+            <p className="mt-1 text-[13px] text-muted">Documents here stay word for word and the bot searches them for exact passages. Nothing is ever summarised or forgotten. The bot cannot change this folder; it can only ask to add to it.</p>
+          </div>
+        ) : (
+          items.map((i) => (
+            <div key={i.name} className="flex items-center gap-3 px-4 py-2.5 not-last:border-b not-last:border-rule">
+              <a href={`/api/kb?bot=${bot}&name=${encodeURIComponent(i.name)}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[14px] hover:underline">
+                {i.name}
+              </a>
+              <span className="shrink-0 text-[12px] text-faint">{i.chunks ? `${i.chunks} passage${i.chunks === 1 ? "" : "s"}` : "no text"} · {size(i.size)}</span>
+              <button onClick={() => remove(i.name)} className="shrink-0 text-[12px] text-faint hover:text-negative" aria-label={`Remove ${i.name}`}>
+                Remove
+              </button>
+            </div>
+          ))
+        )}
+        <form onSubmit={addUrl} className="flex items-center gap-2 border-t border-rule px-4 py-2">
+          <input ref={file} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && addFile(e.target.files[0])} />
+          <button type="button" onClick={() => file.current?.click()} disabled={!!busy} className="btn-ghost -ml-3 h-8 shrink-0 text-[13px]">
+            Add a file
+          </button>
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="or paste a web address" className="field h-8 min-w-0 flex-1 text-[13px]" aria-label="Web address to keep" />
+          <button disabled={!url.trim() || !!busy} className="btn-secondary h-8 shrink-0">
+            Keep
+          </button>
+        </form>
+        {busy && <p className="px-4 pb-2 text-[12px] text-faint">Keeping {busy}…</p>}
+        {err && <p className="px-4 pb-2 text-[12px] text-negative">{err}</p>}
+      </div>
+    </section>
+  );
+}
+
 function Library({ bot }: { bot: string }) {
   const [files, setFiles] = useState<FileEntry[] | null>(null);
   const [kind, setKind] = useState<keyof typeof KINDS>("All");
@@ -298,7 +379,9 @@ function Library({ bot }: { bot: string }) {
   const shown = (files ?? []).filter((f) => KINDS[kind](f.path));
 
   return (
-    <div className="px-5 py-4">
+    <div className="space-y-5 px-5 py-4">
+      <Knowledge bot={bot} />
+      <h3 className="section-label -mb-3">Workspace · the bot's own files</h3>
       <div className="flex gap-1">
         {(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((k) => (
           <button key={k} onClick={() => setKind(k)} className={`chip ${k === kind ? "bg-raised text-ink" : "text-faint hover:text-muted"}`}>

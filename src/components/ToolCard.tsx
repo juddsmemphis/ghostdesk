@@ -37,6 +37,14 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
     }
     case "remember":
       return { verb: "Remember", detail: String(i.note ?? "") };
+    case "kb_search":
+      return { verb: "Search its knowledge", detail: String(i.query ?? "") };
+    case "kb_read":
+      return { verb: "Read from its knowledge", detail: String(i.name ?? "") };
+    case "kb_add":
+      return { verb: "Keep in its knowledge, forever", detail: String(i.url ?? i.file ?? "") };
+    case "kb_remove":
+      return { verb: "Remove from its knowledge", detail: String(i.name ?? "") };
     case "share":
       return { verb: "Share with every bot", detail: String(i.note ?? "") };
     case "get_time":

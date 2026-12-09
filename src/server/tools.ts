@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ask } from "./ask";
 import { appendMemory, appendTeam, botExists, listBots } from "./brain";
 import { exec } from "./computer";
+import { addKnowledgeFromWorkspace, addKnowledgeUrl, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
 import { resolveVaultRefs, scrubValues, usesVault } from "./vault";
 
 type Gate<I> = boolean | ((input: I) => boolean);
@@ -70,6 +71,37 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
     execute: async ({ note }) => {
       appendTeam(bot, note);
       return "Saved to TEAM.md";
+    },
+  }),
+  kb_search: define("kb_search", {
+    description: "Search this bot's Knowledge (documents kept for it, word for word) and get the exact passages that match. Quote them; do not paraphrase from memory.",
+    inputSchema: z.object({ query: z.string().min(1).max(200) }),
+    execute: async ({ query }) => {
+      const hits = searchKnowledge(bot, query);
+      return hits.length ? hits.map((h) => `[${h.name} #${h.idx}]\n${h.text}`).join("\n\n---\n\n") : "Nothing in Knowledge matches that. Try other words, or kb_read a file by name.";
+    },
+  }),
+  kb_read: define("kb_read", {
+    description: "Read an exact slice of one Knowledge file by name (character range, 8000 at a time).",
+    inputSchema: z.object({ name: z.string().min(1), from: z.number().int().min(0).optional(), to: z.number().int().min(1).optional() }),
+    execute: async ({ name, from = 0, to }) => readKnowledge(bot, name, from, to ?? from + 8000),
+  }),
+  kb_add: define("kb_add", {
+    description: "Keep something in this bot's Knowledge forever: a web page by url, or a file from /workspace by path. Asks the user first.",
+    inputSchema: z.object({ url: z.string().url().optional(), file: z.string().optional() }).refine((i) => !!i.url !== !!i.file, "give url or file"),
+    requiresApproval: true,
+    execute: async ({ url, file }) => {
+      const item = url ? await addKnowledgeUrl(bot, url) : await addKnowledgeFromWorkspace(bot, file!);
+      return `Kept "${item.name}" in Knowledge (${item.chunks} passage${item.chunks === 1 ? "" : "s"})`;
+    },
+  }),
+  kb_remove: define("kb_remove", {
+    description: "Remove one file from this bot's Knowledge. Only when the user asks. Asks the user first.",
+    inputSchema: z.object({ name: z.string().min(1) }),
+    requiresApproval: true,
+    execute: async ({ name }) => {
+      removeKnowledge(bot, name);
+      return `Removed "${name}" from Knowledge`;
     },
   }),
   run_bash: define("run_bash", {

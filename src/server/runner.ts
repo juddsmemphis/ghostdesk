@@ -5,6 +5,7 @@ import { getSetting, loadChat, mergeChat, setSetting } from "./db";
 import { resolveModel } from "./models";
 import { notifyPending } from "./telegram";
 import { makeTools, toolApproval } from "./tools";
+import { knowledgePrompt } from "./knowledge";
 import { vaultPrompt } from "./vault";
 
 // Signs approvals so a tampered client can't fake one. Stored in SQLite so cards survive restarts.
@@ -24,7 +25,7 @@ export async function startRun(bot: string, messages: UIMessage[], model: Langua
   const tools = makeTools(bot, askDepth);
   const result = streamText({
     model,
-    instructions: [systemPrompt(bot), vaultPrompt()].filter(Boolean).join("\n\n---\n\n"),
+    instructions: [systemPrompt(bot), knowledgePrompt(bot), vaultPrompt()].filter(Boolean).join("\n\n---\n\n"),
     messages: await convertToModelMessages(messages, { tools }),
     tools,
     toolApproval,
