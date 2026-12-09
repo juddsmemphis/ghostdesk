@@ -2,7 +2,9 @@
 
 **A self-hosted AI teammate that has its own computer.**
 
-![GhostDesk: your bots on the left, the chat in the middle, and the open bot's scheduled jobs, triggers and connected apps on the right](docs/screenshot.png)
+![GhostDesk: your bots on the left, the chat in the middle, and the open bot's scheduled jobs, triggers and connected apps on the right (demo desk)](docs/screenshot.png)
+
+![The bot's own computer, awake: you can watch its screen live and take over the mouse (a stand-in page here, not a real account)](docs/computer.png)
 
 GhostDesk runs persistent bots on your machine. Each bot has its personality and memory in plain Markdown files, its own isolated Linux desktop with a real browser, and a rule that it asks you before it does anything risky. You can watch its screen live, take over the mouse to log in by hand, and rewind the whole computer if something goes wrong.
 

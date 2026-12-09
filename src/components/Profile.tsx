@@ -172,7 +172,7 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
                       <p className="text-[12px] text-muted">{r.blurb}</p>
                       {!ready && <p className="text-[12px] text-warning">Needs {r.needs!.label} connected first.</p>}
                     </div>
-                    <div className="mt-2 flex gap-2">
+                    <div className="mt-2 -ml-3 flex gap-2">
                     {!ready && (
                       <button onClick={() => (setPicking(false), document.getElementById("connected-apps")?.scrollIntoView({ behavior: "smooth" }))} aria-label={`Connect ${r.needs!.label}`} className="btn-ghost h-8 shrink-0 text-[13px]">
                         Connect
