@@ -110,3 +110,17 @@ test("a failed browser step leaves the code for a retry, up to three tries", asy
   settleSecrets(resolveSecretRefs("a", "https://x.example/", fill(id2)).used, true); // a step that completes uses it up
   assert.throws(() => resolveSecretRefs("a", "https://x.example/", fill(id2)), /expired or was already used/);
 });
+
+test("two steps cannot type one code at once, a retry stays on its first site, and one handle in two fills costs one try", async () => {
+  clearSecrets();
+  const w = requestSecret("a", "c1", { label: "x" });
+  submitSecret("a", "c1", "888888");
+  const id = (await w)!;
+  const first = resolveSecretRefs("a", "https://bank.example/otp", fill(id));
+  assert.throws(() => resolveSecretRefs("a", "https://bank.example/otp", fill(id)), /being typed by another step/); // reserved while the first runs
+  settleSecrets(first.used, false); // that step failed: free again
+  assert.throws(() => resolveSecretRefs("a", "https://evil.example/", fill(id)), /is for bank.example/); // no named site: pinned to the first page
+  const twice = resolveSecretRefs("a", "https://bank.example/otp", [...fill(id), ...fill(id)]);
+  assert.deepEqual(twice.used, [id]); // listed once, so a failed call costs one try, not two
+  settleSecrets(twice.used, true);
+});

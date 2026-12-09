@@ -65,12 +65,12 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }, watched = 
   ...(watched && {
     ask_secret: define("ask_secret", {
       description:
-        "Ask the user to type a one-time code or other secret you must not see: a texted or emailed verification code, a 2FA or authenticator code, a PIN. Never ask for these in the chat. They type it into a private box; you get a handle like secret:<id>, valid for one use, and you use it as the value of a `fill` action in browse_web (the real code is typed in for you). Say what it is for in `label`; give `site` (for example github.com) so it can only be typed there.",
+        "Ask the user to type a one-time code or other secret you must not see: a texted or emailed verification code, a 2FA or authenticator code, a PIN. Never ask for these in the chat. They type it into a private box; you get a handle like secret:<id>, good for one successful step (a failed step can retry), and you use it as the value of a `fill` action in browse_web (the real code is typed in for you). Say what it is for in `label`; give `site` (for example github.com) so it can only be typed there.",
       inputSchema: z.object({ label: z.string().min(1).max(120).describe("What the user is asked for, e.g. 'the 6-digit code texted to your phone'"), site: z.string().max(100).optional() }),
       execute: async (input, ctx) => {
         const site = input.site ? normaliseSite(input.site) : undefined;
         const id = await requestSecret(bot, ctx.toolCallId, { label: input.label, site }, { signal: ctx.abortSignal });
-        return id ? `The user entered it. Use secret:${id} as the value of a fill action in browse_web. It works once and expires in about 10 minutes.` : "The user did not provide it (declined or no answer). Do not ask again unless they tell you to.";
+        return id ? `The user entered it. Use secret:${id} as the value of a fill action in browse_web. Once a step with it completes, it is used up; if the step fails you can retry with the same handle (up to 3 tries). It expires in about 10 minutes.` : "The user did not provide it (declined or no answer). Do not ask again unless they tell you to.";
       },
     }),
   }),
@@ -173,13 +173,14 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }, watched = 
       } catch (e) {
         return `Vault: ${(e as Error).message}`;
       }
-      const payload = JSON.stringify({ ...input, actions });
+      // Everything from here runs inside try/finally so a resolved code is always settled.
       // The request goes in on standard input: a command line is visible to every process in the container (ps, /proc), and
       // Vault values are in it. The script itself is sent from here, so a computer built from an older image still runs the current one
       // (the image sets NODE_PATH for the global playwright).
       let code = 1;
       let output = "";
       try {
+        const payload = JSON.stringify({ ...input, actions });
         ({ code, output } = await exec(bot, ["node", "-e", browseScript()], 90_000, payload));
       } finally {
         settleSecrets(usedSecrets, code === 0); // a typed code is used up only when the step completed

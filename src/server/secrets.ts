@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 /**
  * The secret box: a one-time code (texted, emailed, from an authenticator) the user types into the chat card, not
  * into the conversation. The value lives only in this process's memory: never in the database, the saved chat, the
- * logs or the model's context. The bot gets a handle (`secret:<id>`) it can use once as a `fill` value in browse_web;
+ * logs or the model's context. The bot gets a handle (`secret:<id>`) it can use as a `fill` value in browse_web;
  * the value is typed in for it and scrubbed from whatever the page echoes back. It expires, and a restart clears it.
  * Like the Vault, this keeps the value out of the conversation, not out of code the bot runs inside its own computer.
  */
@@ -11,7 +11,7 @@ const WAIT_MS = 5 * 60_000; // how long the bot waits for the user to type it
 const KEEP_MS = 10 * 60_000; // how long a typed secret stays usable (covers the time to approve the fill)
 
 type Waiting = { bot: string; label: string; site?: string; done: (id: string | null) => void };
-type Held = { bot: string; value: string; site?: string; until: number; tries: number };
+type Held = { bot: string; value: string; site?: string; until: number; tries: number; busy?: boolean };
 const g = globalThis as unknown as { __ghostSecrets?: { waiting: Map<string, Waiting>; held: Map<string, Held> } };
 const state = (g.__ghostSecrets ??= { waiting: new Map(), held: new Map() }); // survives hot reloads in dev
 const key = (bot: string, callId: string) => `${bot}:${callId}`;
@@ -75,11 +75,17 @@ export function resolveSecretRefs<A extends { type?: string; value?: string; sit
     if (a.type !== "fill") throw new Error("a secret can only be used in a fill action");
     const h = state.held.get(m[1]);
     if (!h || h.bot !== bot) throw new Error("that secret has expired or was already used; ask the user for a new one");
+    if (h.busy && !used.includes(m[1])) throw new Error("that secret is being typed by another step right now; wait for it to finish");
     if (h.site && host !== h.site && !host.endsWith("." + h.site)) throw new Error("that secret is for " + h.site + ", not " + host);
-    used.push(m[1]);
+    if (!used.includes(m[1])) used.push(m[1]);
     values.push(h.value);
     return { ...a, value: h.value, sites: [h.site ?? host] }; // with no site named, it is tied to the page the user approved, so a click that leaves it cannot carry the code along
   });
+  for (const id of used) {
+    const h = state.held.get(id)!;
+    h.busy = true; // reserved until the step finishes, so two steps cannot type the same code at once
+    h.site ??= host; // a code with no named site stays on the first page it was approved for, even across retries
+  }
   return { actions: out, values, used };
 }
 
@@ -90,6 +96,7 @@ export function settleSecrets(used: string[], completed: boolean) {
   for (const id of used) {
     const h = state.held.get(id);
     if (!h) continue;
+    h.busy = false;
     if (completed || ++h.tries >= MAX_TRIES) state.held.delete(id);
   }
 }

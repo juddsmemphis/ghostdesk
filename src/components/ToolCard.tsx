@@ -127,7 +127,7 @@ function SecretBox({ bot, botName, toolCallId, site }: { bot: string; botName: s
       setState("idle"), setErr("Could not reach the app. Try again.");
     }
   };
-  if (state === "sent" || state === "declined") return <p className="mt-2 text-[13px] text-muted">{state === "sent" ? "Sent. It is used once and then forgotten." : "Not sent."}</p>;
+  if (state === "sent" || state === "declined") return <p className="mt-2 text-[13px] text-muted">{state === "sent" ? "Sent. It is forgotten once the step that types it finishes, or after a few minutes." : "Not sent."}</p>;
   return (
     <form
       className="mt-3 space-y-2"
@@ -137,7 +137,7 @@ function SecretBox({ bot, botName, toolCallId, site }: { bot: string; botName: s
       }}
     >
       <input type="password" value={value} onChange={(e) => setValue(e.target.value)} autoFocus autoComplete="one-time-code" aria-label="Code" placeholder="Type the code here" className="field" />
-      <p className="text-[12px] text-faint">{site ? `Only for ${site}. ` : "Not tied to one site. "}{botName} cannot see what you type here. It is kept in memory only, used once, and gone after a few minutes.</p>
+      <p className="text-[12px] text-faint">{site ? `Only for ${site}. ` : "Not tied to one site. "}{botName} cannot see what you type here. It is kept in memory only, typed in for one browser step (a failed step can retry), and gone after a few minutes.</p>
       {err && <p className="text-[13px] text-negative">{err}</p>}
       <div className="flex gap-2">
         <button disabled={!value.trim() || state === "sending"} className="btn-primary h-8">
