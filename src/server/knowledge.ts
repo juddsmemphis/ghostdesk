@@ -143,11 +143,14 @@ async function embedItem(bot: string, name: string, parts: string[], embedder?: 
   const db = sqlite();
   db.prepare("DELETE FROM kb_vectors WHERE bot = ? AND name = ?").run(bot, name);
   if (!m || parts.length === 0) return;
-  const ins = db.prepare("INSERT INTO kb_vectors (bot, name, idx, model, vec) VALUES (?, ?, ?, ?, ?)");
+  const vectors: number[][] = [];
   for (let start = 0; start < parts.length; start += EMBED_BATCH) {
     const { embeddings } = await embedMany({ model: m.model, values: parts.slice(start, start + EMBED_BATCH), abortSignal: AbortSignal.timeout(EMBED_TIMEOUT) });
-    db.transaction(() => embeddings.forEach((e, i) => ins.run(bot, name, start + i, m.id, toBlob(e))))();
+    vectors.push(...embeddings);
   }
+  // saved only once every batch is in, so a half-embedded item never looks finished to the backfill
+  const ins = db.prepare("INSERT INTO kb_vectors (bot, name, idx, model, vec) VALUES (?, ?, ?, ?, ?)");
+  db.transaction(() => vectors.forEach((e, i) => ins.run(bot, name, i, m.id, toBlob(e))))();
 }
 
 /**
@@ -163,6 +166,7 @@ export async function backfillEmbeddings(bots: string[]) {
     const missing = db
       .prepare("SELECT name FROM kb_items WHERE bot = ? AND chunks > 0 AND NOT EXISTS (SELECT 1 FROM kb_vectors v WHERE v.bot = kb_items.bot AND v.name = kb_items.name AND v.model = ?)")
       .all(bot, m.id) as { name: string }[];
+    if (missing.length) console.log(`[kb] ${bot}: sending ${missing.length} kept item(s) to ${m.id} for meaning search (EMBED_MODEL=off to stop this)`);
     for (const { name } of missing) {
       const parts = (db.prepare("SELECT text FROM kb_chunks WHERE bot = ? AND name = ? ORDER BY idx").all(bot, name) as { text: string }[]).map((r) => r.text);
       try {
