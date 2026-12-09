@@ -38,6 +38,10 @@ export function describe(name: string, input: unknown): { verb: string; detail?:
     }
     case "remember":
       return { verb: "Remember", detail: String(i.note ?? "") };
+    case "web_search":
+      return { verb: "Search the web", detail: String(i.query ?? "") };
+    case "web_read":
+      return { verb: "Read a web page", detail: String(i.url ?? "") };
     case "kb_search":
       return { verb: "Search its knowledge", detail: String(i.query ?? "") };
     case "kb_read":

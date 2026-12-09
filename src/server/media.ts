@@ -1,10 +1,10 @@
 import { streamText, type LanguageModel } from "ai";
 import { getSetting } from "./db";
-import { openrouterKey, resolveModel } from "./models";
+import { bestFreeMediaModel, openrouterKey, resolveModel } from "./models";
 
 /**
  * Pictures, recordings and videos kept in Knowledge are turned into text once, by a model that can see and hear:
- * VISION_MODEL in .env, else Gemini Flash Lite through OpenRouter when a key is set (one of the few that take all three). The original is always kept; the
+ * VISION_MODEL in .env, else the best free OpenRouter model that takes all three when a key is set. The original is always kept; the
  * text is what gets indexed and quoted. Without such a model the item is kept with no text.
  */
 export const MEDIA_MAX = 20 * 1024 * 1024;
@@ -15,10 +15,10 @@ export const MEDIA_TYPES: Record<string, [MediaKind, string]> = {
   ".mp4": ["video", "video/mp4"], ".mov": ["video", "video/quicktime"], ".webm": ["video", "video/webm"],
 };
 
-export const mediaModelId = () => {
+export const mediaModelId = async () => {
   const chosen = (process.env.VISION_MODEL ?? getSetting("vision_model"))?.trim();
   if (chosen !== undefined && (chosen === "" || chosen.toLowerCase() === "off")) return ""; // set but empty, or "off": keep media without sending it anywhere
-  return chosen || (openrouterKey() ? "openrouter:google/gemini-3.1-flash-lite" : "");
+  return chosen || (openrouterKey() ? await bestFreeMediaModel() : "");
 };
 
 const PROMPTS: Record<MediaKind, string> = {
@@ -28,7 +28,7 @@ const PROMPTS: Record<MediaKind, string> = {
 };
 
 export async function describeMedia(kind: MediaKind, data: Buffer, mediaType: string, model?: LanguageModel): Promise<string> {
-  const id = mediaModelId();
+  const id = await mediaModelId();
   if (!model && !id) return "";
   if (data.length > MEDIA_MAX) throw new Error("over 20 MB, too large to send to the model");
   let failure: unknown;

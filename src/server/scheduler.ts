@@ -2,7 +2,7 @@ import cron, { type ScheduledTask } from "node-cron";
 import { generateId, type LanguageModel, type UIMessage } from "ai";
 import { botExists, listBots, readBrain, watchBrain } from "./brain";
 import { getSetting, mergeChat } from "./db";
-import { listModels, resolveModel } from "./models";
+import { defaultModelId, resolveModel } from "./models";
 import { drain, startRun } from "./runner";
 import { describeCron, parseRoutines, type Routine } from "./routines";
 
@@ -58,7 +58,7 @@ export async function runRoutine(bot: string, r: Routine, model?: LanguageModel)
   try {
     const user = textMsg("user", `⏰ Routine "${r.name}"\n\n${r.prompt}`);
     mergeChat(bot, [user]); // visible in the chat right away, even if the run fails
-    const modelId = model ? "" : (r.model ?? getSetting(`model:${bot}`) ?? (await listModels())[0]?.id);
+    const modelId = model ? "" : (r.model ?? getSetting(`model:${bot}`) ?? (await defaultModelId()));
     if (!model && !modelId) throw new Error("no model available (set OPENROUTER_API_KEY or start Ollama)");
     await drain(await startRun(bot, [user], model ?? resolveModel(modelId!)));
     s.last.set(key, { at: Date.now(), ok: true });

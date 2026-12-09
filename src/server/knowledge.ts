@@ -40,7 +40,7 @@ function cutBlocks(html: string, open: string, close: string): string {
   }
 }
 
-function stripHtml(input: string) {
+export function stripHtml(input: string) {
   let html = input.slice(0, MAX_HTML);
   for (const [open, close] of [["<head", "</head>"], ["<script", "</script>"], ["<style", "</style>"], ["<!--", "-->"]]) html = cutBlocks(html, open, close);
   return html
@@ -141,7 +141,7 @@ const refuse = () => new Error("Pages on this machine or its own network cannot 
  * Fetch a page, checking every hop ourselves: a public address may not redirect the server into its own machine or
  * network (that would read other bots' chats or local services under an approval card that showed an innocent URL).
  */
-async function fetchPage(url: string, fetchImpl: typeof fetch = fetch): Promise<Response> {
+export async function fetchPage(url: string, fetchImpl: typeof fetch = fetch): Promise<Response> {
   let target = new URL(url);
   for (let hop = 0; ; hop++) {
     if (!/^https?:$/.test(target.protocol)) throw new Error("Only http(s) pages can be kept");

@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { convertToModelMessages, generateId, isStepCount, streamText, toUIMessageStream, type LanguageModel, type UIMessage } from "ai";
 import { listBots, requireBot, systemPrompt } from "./brain";
 import { getSetting, loadChat, mergeChat, setSetting } from "./db";
-import { resolveModel } from "./models";
+import { defaultModelId, resolveModel } from "./models";
 import { notifyPending } from "./telegram";
 import { makeTools, toolApproval } from "./tools";
 import { knowledgePrompt } from "./knowledge";
 import { mcpTools } from "./mcp";
 import { vaultPrompt } from "./vault";
+import { WEB_RULES } from "./web";
 
 // Signs approvals so a tampered client can't fake one. Stored in SQLite so cards survive restarts.
 export function approvalSecret(): string {
@@ -26,7 +27,7 @@ export async function startRun(bot: string, messages: UIMessage[], model: Langua
   const tools = { ...(await mcpTools(bot)), ...makeTools(bot, askDepth) }; // built-ins win: a server tool may never take a built-in name and its approval rule
   const result = streamText({
     model,
-    instructions: [systemPrompt(bot), knowledgePrompt(bot), vaultPrompt()].filter(Boolean).join("\n\n---\n\n"),
+    instructions: [systemPrompt(bot), WEB_RULES, knowledgePrompt(bot), vaultPrompt()].filter(Boolean).join("\n\n---\n\n"),
     messages: await convertToModelMessages(messages, { tools }),
     tools,
     toolApproval,
@@ -78,9 +79,9 @@ export function answerPending(approvalId: string, approved: boolean): string | n
   return null;
 }
 
-/** Let a bot carry on from its saved chat after an approval was answered (uses the model last used in the web UI). */
+/** Let a bot carry on from its saved chat after an approval was answered (the model last used for it, else the default). */
 export async function continueRun(bot: string) {
-  const modelId = getSetting(`model:${bot}`);
-  if (!modelId) throw new Error("No model has been used for this bot yet; open the web UI once and send a message");
+  const modelId = getSetting(`model:${bot}`) ?? (await defaultModelId());
+  if (!modelId) throw new Error("No model available: add an OpenRouter key in GhostDesk or start Ollama");
   await drain(await startRun(requireBot(bot), loadChat(bot).messages, resolveModel(modelId)));
 }

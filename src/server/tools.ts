@@ -5,11 +5,12 @@ import { appendMemory, appendTeam, botExists, listBots } from "./brain";
 import { exec } from "./computer";
 import { addKnowledgeFromWorkspace, addKnowledgeUrl, READ_MAX, readKnowledge, removeKnowledge, searchKnowledge } from "./knowledge";
 import { resolveVaultRefs, scrubValues, usesVault } from "./vault";
+import { webRead, webSearch } from "./web";
 
 type Gate<I> = boolean | ((input: I) => boolean);
 const gates = new Map<string, Gate<never>>();
 /** Every tool defined here. Anything else the model can call comes from a connected MCP server and always asks. */
-export const BUILTIN_TOOL_NAMES = new Set(["get_time", "remember", "share", "kb_search", "kb_read", "kb_add", "kb_remove", "run_bash", "browse_web", "ask_bot"]);
+export const BUILTIN_TOOL_NAMES = new Set(["get_time", "remember", "share", "kb_search", "kb_read", "kb_add", "kb_remove", "web_search", "web_read", "run_bash", "browse_web", "ask_bot"]);
 const builtin = BUILTIN_TOOL_NAMES;
 
 /**
@@ -107,6 +108,19 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
       removeKnowledge(bot, name);
       return `Removed "${name}" from Knowledge`;
     },
+  }),
+  web_search: define("web_search", {
+    description: "Search the web (DuckDuckGo). Use it for anything recent, changing, or outside what you know for certain. Returns titles, links and snippets; follow up with web_read.",
+    inputSchema: z.object({ query: z.string().min(1).max(200) }),
+    execute: async ({ query }) => {
+      const hits = await webSearch(query);
+      return hits.length ? hits.map((h, i) => `${i + 1}. ${h.title}\n   ${h.url}\n   ${h.snippet}`).join("\n") : "No results.";
+    },
+  }),
+  web_read: define("web_read", {
+    description: "Read a public web page as text (no login, no clicks). For pages that need a login or a click, use browse_web.",
+    inputSchema: z.object({ url: z.string().url() }),
+    execute: async ({ url }) => webRead(url),
   }),
   run_bash: define("run_bash", {
     description: "Run a bash command in the bot's sandboxed Linux computer (working dir /workspace, which is shared with the host). Python 3 and Node are installed.",

@@ -37,7 +37,8 @@ Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds
 - **Triggers.** Each bot can have webhook addresses (Activity tab). Anything posted to one, a form service, a payment, a GitHub event, a new email via Zapier or a script, wakes the bot with the instructions you wrote for that trigger. See [Triggers](#triggers).
 - **Connections (MCP).** Attach any MCP server to a bot from its Activity tab, a web server by address (with headers for its token) or a local command. Its tools appear to that bot under the connection's name, and every call asks you first. See [Connections](#connections).
 - **Nightly digest.** With Telegram on, one message a day (21:00 by default, set in Settings) says what every bot did: messages, commands, pages, notes, anything waiting for your approval, and which routines ran. Built from the chat records, no model call.
-- **Any model.** OpenRouter or local Ollama, picked from a dropdown in the chat header.
+- **Any model, free by default.** OpenRouter or local Ollama, picked from a dropdown in the chat header. A bot with no model of its own uses the best free model OpenRouter offers that day (they all reason and call tools), so nothing costs money until you choose a paid one; `DEFAULT_MODEL` overrides that.
+- **It looks things up.** Every bot has `web_search` (DuckDuckGo, no key, no cost) and `web_read`, and standing orders to use them for anything recent, changing, or outside what it knows, and to say where the answer came from. These need no bot computer; the browser tool is for sites that need a login or a click.
 - **No database to set up.** Chat history is a local SQLite file.
 
 ## Why GhostDesk instead of a hosted agent
@@ -163,7 +164,8 @@ Copy `.env.example` to `.env`. Everything is optional.
 | Variable | Purpose |
 | --- | --- |
 | `OPENROUTER_API_KEY` | Enables OpenRouter models in the dropdown |
-| `OPENROUTER_MODELS` | Comma-separated OpenRouter model ids to list (a short default list is built in) |
+| `OPENROUTER_MODELS` | Comma-separated OpenRouter model ids to list after the free default (a short list of paid suggestions is built in) |
+| `DEFAULT_MODEL` | The model for any bot that has none of its own, such as `openrouter:anthropic/claude-sonnet-4.5`. Default: the best free OpenRouter model offered that day, else the first Ollama model |
 | `OLLAMA_BASE_URL` | Ollama address (default `http://localhost:11434`) |
 | `TOOL_APPROVAL_SECRET` | Signs approvals; generated and stored in the database if blank |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Enable Telegram approvals and chat (set both) |

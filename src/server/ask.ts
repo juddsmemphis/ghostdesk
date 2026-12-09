@@ -1,7 +1,7 @@
 import { generateId, type LanguageModel, type UIMessage } from "ai";
 import { requireBot } from "./brain";
 import { getSetting, loadChat, mergeChat } from "./db";
-import { listModels, resolveModel } from "./models";
+import { defaultModelId, resolveModel } from "./models";
 import { drain, startRun } from "./runner";
 
 const textOf = (m: UIMessage) =>
@@ -24,7 +24,7 @@ export async function ask(bot: string, text: string, model?: LanguageModel, askD
   requireBot(bot);
   const user: UIMessage = { id: generateId(), role: "user", parts: [{ type: "text", text }] };
   mergeChat(bot, [user]);
-  const modelId = model ? "" : (getSetting(`model:${bot}`) ?? (await listModels())[0]?.id);
+  const modelId = model ? "" : (getSetting(`model:${bot}`) ?? (await defaultModelId()));
   if (!model && !modelId) throw new Error("No model available: add an OpenRouter key in GhostDesk or start Ollama");
   await drain(await startRun(bot, loadChat(bot).messages, model ?? resolveModel(modelId!), askDepth));
   return lastReply(bot);

@@ -5,11 +5,11 @@ import { describeMedia, MEDIA_MAX, mediaModelId } from "./media";
 import { textModel } from "./test-mock";
 
 test("media becomes text through a model that can see and hear; without one it stays silent", async () => {
-  assert.equal(mediaModelId(), ""); // tests have no key and no setting
+  assert.equal(await mediaModelId(), ""); // tests have no key and no setting
   process.env.VISION_MODEL = "off";
-  assert.equal(mediaModelId(), "");
+  assert.equal(await mediaModelId(), "");
   process.env.VISION_MODEL = "openrouter:some/model";
-  assert.equal(mediaModelId(), "openrouter:some/model");
+  assert.equal(await mediaModelId(), "openrouter:some/model");
   delete process.env.VISION_MODEL;
   assert.equal(await describeMedia("image", Buffer.from([1, 2, 3]), "image/png"), "");
   assert.equal(await describeMedia("image", Buffer.from([1, 2, 3]), "image/png", textModel("A lime ghost on black.\n\nText in the picture\nGhostDesk")), "A lime ghost on black.\n\nText in the picture\nGhostDesk");

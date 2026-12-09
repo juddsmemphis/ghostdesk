@@ -40,10 +40,10 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
   statusRef.current = status;
 
   const loadModels = () =>
-    fetch("/api/models").then((r) => r.json()).then((d: { models: Model[] }) => {
+    fetch("/api/models").then((r) => r.json()).then((d: { models: Model[]; default: string }) => {
       setModels(d.models);
       const saved = localStorage.getItem("ghostdesk.model");
-      setModel(d.models.find((m) => m.id === saved)?.id ?? d.models[0]?.id ?? "");
+      setModel(d.models.find((m) => m.id === saved)?.id ?? d.models.find((m) => m.id === d.default)?.id ?? d.models[0]?.id ?? "");
     });
 
   useEffect(() => {

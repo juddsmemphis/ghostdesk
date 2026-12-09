@@ -9,19 +9,65 @@ export const openrouterKey = () => process.env.OPENROUTER_API_KEY || getSetting(
 
 const ollamaUrl = () => (process.env.OLLAMA_BASE_URL || "http://localhost:11434").replace(/\/$/, "");
 
-const OPENROUTER_DEFAULTS = [
-  "anthropic/claude-sonnet-4.5",
-  "openai/gpt-4o-mini",
-  "google/gemini-2.5-flash",
-  "meta-llama/llama-3.3-70b-instruct",
+/**
+ * Free models on OpenRouter, best first: all of these reason and call tools. The first one still on offer is the
+ * default for any bot that has no model of its own. "openrouter/free" (a random free model) is the last resort.
+ */
+const FREE_PREFERENCE = [
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "meta/muse-ember-1.1:free",
+  "google/gemma-4-31b-it:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "google/gemma-4-26b-a4b-it:free",
+  "particle-ai/particle-1:free",
+  "nvidia/nemotron-3.5-lightning:free",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "recursive/flint-v1.1:free",
 ];
+/** Free models that take pictures, recordings and video, best first; a cheap paid one if none is offered. */
+const FREE_MEDIA_PREFERENCE = ["meta/muse-ember-1.1:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"];
+const PAID_MEDIA_FALLBACK = "google/gemini-3.1-flash-lite";
 
-/** Ids look like "openrouter:<model>" or "ollama:<model>". Ollama models are whatever is pulled locally. */
+const PAID_SUGGESTIONS = ["openrouter/auto", "anthropic/claude-sonnet-4.5", "openai/gpt-4.1", "google/gemini-3.1-flash-lite"];
+
+const g = globalThis as unknown as { __orCatalog?: { at: number; ids: Set<string> } };
+
+/** The ids OpenRouter offers right now (cached for an hour); null when the list cannot be fetched. */
+export async function openrouterCatalog(): Promise<Set<string> | null> {
+  if (g.__orCatalog && Date.now() - g.__orCatalog.at < 3_600_000) return g.__orCatalog.ids;
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(4000) });
+    const { data } = (await res.json()) as { data: { id: string }[] };
+    g.__orCatalog = { at: Date.now(), ids: new Set(data.map((m) => m.id)) };
+    return g.__orCatalog.ids;
+  } catch {
+    return null;
+  }
+}
+
+const firstOffered = async (prefs: string[], fallback: string) => {
+  const ids = await openrouterCatalog();
+  return prefs.find((id) => !ids || ids.has(id)) ?? fallback;
+};
+
+export const bestFreeModel = async () => `openrouter:${await firstOffered(FREE_PREFERENCE, "openrouter/free")}`;
+export const bestFreeMediaModel = async () => `openrouter:${await firstOffered(FREE_MEDIA_PREFERENCE, PAID_MEDIA_FALLBACK)}`;
+
+/** The model a bot uses when nothing was chosen for it: DEFAULT_MODEL in .env, else the best free OpenRouter model, else the first Ollama model. */
+export async function defaultModelId(): Promise<string> {
+  if (process.env.DEFAULT_MODEL) return process.env.DEFAULT_MODEL;
+  if (openrouterKey()) return bestFreeModel();
+  return (await listModels())[0]?.id ?? "";
+}
+
+/** Ids look like "openrouter:<model>" or "ollama:<model>". The default comes first. Ollama models are whatever is pulled locally. */
 export async function listModels(): Promise<ModelOption[]> {
   const out: ModelOption[] = [];
   if (openrouterKey()) {
-    const ids = process.env.OPENROUTER_MODELS?.split(",").map((s) => s.trim()).filter(Boolean) ?? OPENROUTER_DEFAULTS;
-    for (const m of ids) out.push({ id: `openrouter:${m}`, label: `OpenRouter · ${m}` });
+    const free = (await bestFreeModel()).replace(/^openrouter:/, "");
+    const chosen = process.env.OPENROUTER_MODELS?.split(",").map((s) => s.trim()).filter(Boolean) ?? PAID_SUGGESTIONS;
+    out.push({ id: `openrouter:${free}`, label: `OpenRouter · ${free} (free, default)` });
+    for (const m of chosen) if (m !== free) out.push({ id: `openrouter:${m}`, label: `OpenRouter · ${m}` });
   }
   try {
     const res = await fetch(`${ollamaUrl()}/api/tags`, { signal: AbortSignal.timeout(1500) });
