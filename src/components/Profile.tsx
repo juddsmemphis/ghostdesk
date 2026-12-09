@@ -19,7 +19,7 @@ function Label({ plain, tech, hint, className = "" }: { plain: string; tech?: st
     <h3 className={`section-label ${className}`}>
       <span className="text-[13px] font-medium text-muted">{plain}</span>
       {tech && <span> · {tech}</span>}
-      {hint && <Hint text={hint} />}
+      {hint && <Hint text={hint} about={plain} />}
     </h3>
   );
 }
@@ -211,7 +211,7 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
       <Connections bot={bot} />
 
       <section>
-        <Label plain="Its computer" hint="A private computer the bot uses to browse and run commands. It is separate from yours, so it only touches its own files. It sleeps when not needed." />
+        <Label plain="Its computer" hint="A private computer the bot uses to browse and run commands. It is separate from yours, so it only touches its own files." />
         <div className="card flex items-center gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-medium">Linux desktop</p>

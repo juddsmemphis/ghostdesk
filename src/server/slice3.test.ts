@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import type { UIMessage } from "ai";
 import { appendMemory, botDir, createBot, listBots, readBrain, writeBrain } from "./brain";
-import { loadChat, mergeMessages } from "./db";
+import { loadChat, mergeChat, mergeMessages } from "./db";
 import { addRoutine, parseRoutines } from "./routines";
 import { answerApproval } from "./runner";
 import { routineStatus, runRoutine, scheduledCount, syncBot } from "./scheduler";
@@ -135,4 +135,16 @@ test("a routine stopped at an approval card says so, and does not stack another 
   const before = loadChat("waiter").messages.length;
   await runRoutine("waiter", r, rememberModel()); // the card is still unanswered: skipped
   assert.equal(loadChat("waiter").messages.length, before);
+});
+
+test("an unrelated pending approval does not make a routine look waiting or block it", async () => {
+  createBot("bystander");
+  mergeChat("bystander", [{ id: "old", role: "assistant", parts: [{ type: "tool-remember", toolCallId: "x", state: "approval-requested", input: {}, approval: { id: "someone-else" } }] } as unknown as UIMessage]);
+  const r = { name: "Clean", cron: "0 8 * * *", prompt: "say hi" };
+  writeBrain("bystander", "ROUTINES.md", addRoutine("# Routines\n", r));
+  await runRoutine("bystander", r, textModel("hi"));
+  assert.equal(routineStatus("bystander").routines[0].last?.waiting, false);
+  const before = loadChat("bystander").messages.length;
+  await runRoutine("bystander", r, textModel("hi again")); // not blocked by the other card
+  assert.ok(loadChat("bystander").messages.length > before);
 });
