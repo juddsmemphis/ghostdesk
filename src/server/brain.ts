@@ -81,6 +81,7 @@ export function writeBrain(bot: string, f: BrainFile, text: string) {
   fs.writeFileSync(path.join(botDir(bot), f), text);
 }
 
+/** One dated line per note; archiveMemory in knowledge.ts recognises exactly this shape, so change both together. */
 export function appendMemory(bot: string, note: string) {
   const cur = readBrain(bot, "MEMORY.md");
   const date = new Date().toISOString().slice(0, 10);
