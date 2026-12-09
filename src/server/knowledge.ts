@@ -120,11 +120,14 @@ function index(bot: string, name: string, size: number, text: string): KbItem {
 
 /** Tests put a fake embedding model here; otherwise the configured one is used, or none. */
 export const embedOverride: { model?: EmbeddingModel } = {};
-async function embeddingModel(): Promise<EmbeddingModel | null> {
-  if (embedOverride.model) return embedOverride.model;
+type Embedder = { model: EmbeddingModel; id: string };
+async function embeddingModel(): Promise<Embedder | null> {
+  if (embedOverride.model) return { model: embedOverride.model, id: "test" };
   const id = await embedModelId();
-  return id ? resolveEmbedding(id) : null;
+  return id ? { model: resolveEmbedding(id), id } : null;
 }
+const EMBED_BATCH = 64; // passages per request: a 50 MB text file would otherwise go up in one call
+const EMBED_TIMEOUT = 60_000;
 
 const toBlob = (v: number[]) => Buffer.from(new Float32Array(v).buffer);
 const fromBlob = (b: Buffer) => new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
@@ -135,31 +138,40 @@ const cosine = (a: ArrayLike<number>, b: ArrayLike<number>) => {
 };
 
 /** Meaning vectors for every passage of one item, so a search can find it by sense and not only by its words. */
-async function embedItem(bot: string, name: string, parts: string[]) {
-  const model = await embeddingModel();
+async function embedItem(bot: string, name: string, parts: string[], embedder?: Embedder | null) {
+  const m = embedder === undefined ? await embeddingModel() : embedder;
   const db = sqlite();
   db.prepare("DELETE FROM kb_vectors WHERE bot = ? AND name = ?").run(bot, name);
-  if (!model || parts.length === 0) return;
-  const { embeddings } = await embedMany({ model, values: parts });
-  const ins = db.prepare("INSERT INTO kb_vectors (bot, name, idx, vec) VALUES (?, ?, ?, ?)");
-  db.transaction(() => embeddings.forEach((e, i) => ins.run(bot, name, i, toBlob(e))))();
+  if (!m || parts.length === 0) return;
+  const ins = db.prepare("INSERT INTO kb_vectors (bot, name, idx, model, vec) VALUES (?, ?, ?, ?, ?)");
+  for (let start = 0; start < parts.length; start += EMBED_BATCH) {
+    const { embeddings } = await embedMany({ model: m.model, values: parts.slice(start, start + EMBED_BATCH), abortSignal: AbortSignal.timeout(EMBED_TIMEOUT) });
+    db.transaction(() => embeddings.forEach((e, i) => ins.run(bot, name, start + i, m.id, toBlob(e))))();
+  }
 }
 
-/** Items kept before meaning search existed (or while no embedding model was set) get their vectors at startup. */
+/**
+ * Items kept before meaning search existed, while no embedding model was set, or under a different embedding model
+ * get their vectors at startup, from the very passages the exact index holds so the two line up.
+ */
 export async function backfillEmbeddings(bots: string[]) {
-  if (!(await embeddingModel().catch(() => null))) return;
+  const m = await embeddingModel().catch(() => null);
+  if (!m) return;
   const db = sqlite();
+  let failures = 0;
   for (const bot of bots) {
     const missing = db
-      .prepare("SELECT name, text FROM kb_items WHERE bot = ? AND chunks > 0 AND NOT EXISTS (SELECT 1 FROM kb_vectors v WHERE v.bot = kb_items.bot AND v.name = kb_items.name)")
-      .all(bot) as { name: string; text: string }[];
-    for (const m of missing) {
+      .prepare("SELECT name FROM kb_items WHERE bot = ? AND chunks > 0 AND NOT EXISTS (SELECT 1 FROM kb_vectors v WHERE v.bot = kb_items.bot AND v.name = kb_items.name AND v.model = ?)")
+      .all(bot, m.id) as { name: string }[];
+    for (const { name } of missing) {
+      const parts = (db.prepare("SELECT text FROM kb_chunks WHERE bot = ? AND name = ? ORDER BY idx").all(bot, name) as { text: string }[]).map((r) => r.text);
       try {
-        await embedItem(bot, m.name, chunk(m.text));
-        console.log(`[kb] meaning index added for ${bot}/${m.name}`);
+        await embedItem(bot, name, parts, m);
+        failures = 0;
+        console.log(`[kb] meaning index added for ${bot}/${name}`);
       } catch (e) {
-        console.error(`[kb] meaning index for ${bot}/${m.name}: ${(e as Error).message}`);
-        return; // the model is not answering; try again next start
+        console.error(`[kb] meaning index for ${bot}/${name}: ${(e as Error).message}`);
+        if (++failures >= 3) return; // the model is not answering; the rest waits for the next start
       }
     }
   }
@@ -286,17 +298,18 @@ const MEANING_MIN = 0.3;
 export async function searchKnowledge(bot: string, query: string, limit = 6): Promise<KbHit[]> {
   const exact = exactSearch(bot, query, limit);
   const want = Math.max(2, limit - exact.length);
-  let model: EmbeddingModel | null = null;
+  let m: Embedder | null = null;
   try {
-    model = await embeddingModel();
+    m = await embeddingModel();
   } catch {}
-  if (!model) return exact;
+  if (!m) return exact;
   const db = sqlite();
-  const rows = db.prepare("SELECT name, idx, vec FROM kb_vectors WHERE bot = ?").all(requireBot(bot)) as { name: string; idx: number; vec: Buffer }[];
+  // shortcut: every vector of the bot is scored in memory (about 16 KB a passage), fine to a few thousand passages; move to sqlite-vec past that
+  const rows = db.prepare("SELECT name, idx, vec FROM kb_vectors WHERE bot = ? AND model = ?").all(requireBot(bot), m.id) as { name: string; idx: number; vec: Buffer }[];
   if (rows.length === 0) return exact;
   let q: number[];
   try {
-    q = (await embed({ model, value: query })).embedding;
+    q = (await embed({ model: m.model, value: query, abortSignal: AbortSignal.timeout(EMBED_TIMEOUT) })).embedding;
   } catch {
     return exact;
   }

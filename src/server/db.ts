@@ -19,7 +19,7 @@ function open() {
                CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                CREATE TABLE IF NOT EXISTS kb_items (bot TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, added_at INTEGER NOT NULL, chunks INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (bot, name));
                CREATE VIRTUAL TABLE IF NOT EXISTS kb_chunks USING fts5(bot UNINDEXED, name UNINDEXED, idx UNINDEXED, text);
-               CREATE TABLE IF NOT EXISTS kb_vectors (bot TEXT NOT NULL, name TEXT NOT NULL, idx INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY (bot, name, idx));`);
+               CREATE TABLE IF NOT EXISTS kb_vectors (bot TEXT NOT NULL, name TEXT NOT NULL, idx INTEGER NOT NULL, model TEXT NOT NULL, vec BLOB NOT NULL, PRIMARY KEY (bot, name, idx));`);
   g.__sqlite = sqlite;
   return drizzle(sqlite);
 }
