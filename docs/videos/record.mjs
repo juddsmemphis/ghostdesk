@@ -3,6 +3,7 @@
 //   CHROME_DIR=<empty profile dir> DEMO_FILE=<any small file> node docs/videos/record.mjs <scenario> http://127.0.0.1:3003 docs/videos/<name>
 // Scenarios: first-run, chat-approval, new-bot-team, routines (scheduled jobs), vault, library, computer.
 // The chat scenarios need a model: point OLLAMA_BASE_URL at any Ollama (a scripted stand-in works), and leave OPENROUTER_API_KEY empty.
+// Needs: DEMO_FILE named launch-plan.md (library); a bot named "ledger" and Docker running (computer); chat-approval run before new-bot-team on the same desk.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

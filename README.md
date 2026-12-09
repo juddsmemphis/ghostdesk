@@ -12,7 +12,7 @@ It is an open source alternative to hosted agent products: your files, your mode
 
 ## See it work
 
-Short captioned walkthroughs, recorded from the real app (about 10 to 20 seconds each). The replies in videos 2 and 3 come from a scripted stand-in model so they always come out the same; everything else is the app as it is:
+Short captioned walkthroughs, recorded from the real app (about 8 to 20 seconds each). The replies in videos 2, 3 and 6 come from a scripted stand-in model so they always come out the same; everything else is the app as it is:
 
 1. [First run](docs/videos/01-first-run.mp4): paste a key, and the ghost is listening.
 2. [Chat and approval](docs/videos/02-chat-approval.mp4): it asks before it changes anything.
