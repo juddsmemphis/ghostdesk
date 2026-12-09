@@ -19,6 +19,12 @@ export function approvalSecret(): string {
   return s;
 }
 
+/** The model does not know the date (its training stops earlier), so it searched for old years; say it up front, in this machine's local time. */
+export function todayLine(now = new Date()): string {
+  const day = now.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  return `Today is ${day} (this machine's local time, ${Intl.DateTimeFormat().resolvedOptions().timeZone}). Treat this as the current date. For "next" or "latest" questions, search with this year, not an earlier one.`;
+}
+
 /**
  * Everything the model is told before the conversation, rebuilt from disk every message: the operating protocol
  * first (unless switched off for this bot), then the bot's own files and Team notes, then the house rules. The
@@ -26,7 +32,7 @@ export function approvalSecret(): string {
  */
 export function instructionsFor(bot: string): string {
   const protocol = getSetting(`protocol:${bot}`) === "off" ? "" : readProtocol().trim();
-  return [protocol, systemPrompt(bot), WEB_RULES, knowledgePrompt(bot), vaultPrompt(bot)].filter(Boolean).join("\n\n---\n\n");
+  return [todayLine(), protocol, systemPrompt(bot), WEB_RULES, knowledgePrompt(bot), vaultPrompt(bot)].filter(Boolean).join("\n\n---\n\n");
 }
 
 /**
