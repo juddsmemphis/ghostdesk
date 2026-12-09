@@ -158,7 +158,7 @@ function Activity({ bot, computer, screenOpen, onToggleScreen, onBrain }: { bot:
                   Add a scheduled job
                 </button>
                 <button onClick={onBrain} className="ml-auto text-[12px] text-faint hover:text-muted">
-                  Edit the schedule file
+                  Edit in Personality
                 </button>
               </div>
             )

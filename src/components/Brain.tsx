@@ -67,7 +67,7 @@ export function Brain({ bot }: { bot: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 px-5 pt-3">
+      <div className="flex flex-wrap items-center gap-1 px-5 pt-3">
         {FILES.map((f) => (
           <button key={f} onClick={() => setFile(f)} className={`chip ${f === file ? "bg-raised text-ink" : "text-faint hover:text-muted"}`}>
             {NAME[f]}

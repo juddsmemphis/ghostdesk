@@ -97,7 +97,7 @@ Open <http://localhost:3000>, pick a model in the header and say hello. To keep 
 | --- | --- |
 | Chat header | Switch or create bots (**+**), choose the model, clear the chat |
 | **Computer** tab | Start / Stop, Take Control / Hand Back, Refresh Screen, Snapshot, Rewind |
-| **Brain** tab | Edit `SOUL.md`, `MEMORY.md`, `ROUTINES.md`, the shared `TEAM.md` and the shared `PROTOCOL.md` (with an on/off switch per bot); the ROUTINES tab shows what is scheduled and any errors |
+| **Personality** tab (called Brain in the code) | Edit `SOUL.md`, `MEMORY.md`, `ROUTINES.md`, the shared `TEAM.md` and the shared `PROTOCOL.md` (with an on/off switch per bot); the "Scheduled jobs" section on the Activity tab shows what is scheduled and any errors |
 | Chat | Approve or Reject tool calls that ask first |
 
 Try: *"Remember that I prefer short answers"* (asks before writing to `MEMORY.md`), or *"Open example.com and tell me what it says"* (needs the computer running).

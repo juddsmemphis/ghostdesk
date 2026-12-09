@@ -23,7 +23,7 @@ type Props = { bot: string; bots: string[]; computer: ComputerState; onBack: () 
 const STARTERS = [
   { label: "Remember something", text: "Remember that I prefer short answers." },
   { label: "Look at a website", text: "Open https://news.ycombinator.com in your computer and tell me the top three stories." },
-  { label: "Set up a schedule", text: "Set up a scheduled job that runs every weekday at 8:00 and lists what is in /workspace. Show me what you will add first." },
+  { label: "Plan a scheduled job", text: "Help me plan a scheduled job that runs every weekday at 8:00 and lists what is in /workspace. Tell me what to put in it." },
 ];
 
 export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
@@ -80,7 +80,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
   }, [messages]);
 
   const busy = status === "submitted" || status === "streaming";
-  const waiting = messages.at(-1)?.parts.some((p) => (p as unknown as ToolPart).state === "approval-requested");
+  const waiting = messages.at(-1)?.parts.some((p) => (p as unknown as ToolPart).state === "approval-requested" && !(p as unknown as ToolPart).approval?.isAutomatic);
   const canSend = !!model && !waiting;
   const [notice, setNotice] = useState("");
   const send = async (raw: string) => {
@@ -177,7 +177,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
               </p>
               <p className="mt-1 text-[13px] text-muted">Talk to it like a colleague. It asks before it does anything risky.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {[...STARTERS, ...(apps.some((a) => /mail/i.test(a)) ? [{ label: "Check my email", text: "Look at my latest emails and tell me which ones need a reply." }] : []), ...(apps.some((a) => /drive/i.test(a)) ? [{ label: "Find a document", text: "Search my Google Drive for my most recent documents and list them." }] : [])].map((s) => (
+                {[...STARTERS, ...(apps.some((a) => /gmail|outlook|mail/i.test(a)) ? [{ label: "Check my email", text: "Look at my latest emails and tell me which ones need a reply." }] : []), ...(apps.some((a) => /google drive|onedrive|sharepoint/i.test(a)) ? [{ label: "Find a document", text: "Search my connected documents and list the most recent ones." }] : [])].map((s) => (
                   <button key={s.label} onClick={() => send(s.text)} className="chip bg-surface text-ink hover:bg-raised">
                     {s.label}
                   </button>

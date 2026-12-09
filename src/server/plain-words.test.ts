@@ -21,5 +21,6 @@ test("the status line says whether anything needs the person", () => {
   assert.equal(statusLine({ ...base, busy: true, computer: "awake" }).text, "Working… · computer awake");
   assert.deepEqual(statusLine({ ...base, approvals: 1 }), { text: "Needs you: 1 approval · computer resting", needsYou: true });
   assert.equal(statusLine({ ...base, approvals: 2, needsCode: true, computer: "building" }).text, "Needs you: 2 approvals and a code · computer waking up");
+  assert.equal(statusLine({ ...base, computer: "nodocker" }).text, "All good · computer unavailable (Docker is off)");
   assert.equal(statusLine({ ...base, needsCode: true, busy: true }).text, "Needs you: a code · computer resting"); // needing you beats working
 });
