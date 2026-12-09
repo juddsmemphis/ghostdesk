@@ -92,8 +92,8 @@ export function Workspace() {
   };
 
   /** Returns an error message, or undefined on success. */
-  const create = async (name: string, template: string) => {
-    const res = await fetch("/api/bots", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, template }) });
+  const create = async (name: string, template: string, answers?: Record<string, string>) => {
+    const res = await fetch("/api/bots", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, template, answers }) });
     const body = await res.json();
     if (!res.ok) return body.error as string;
     setBots(body.bots);

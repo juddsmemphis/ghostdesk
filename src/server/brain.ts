@@ -55,9 +55,37 @@ export function listBots(): string[] {
   return [DEFAULT_BOT, ...ids.filter((i) => i !== DEFAULT_BOT).sort()];
 }
 
-export function createBot(id: string, template = DEFAULT_TEMPLATE) {
+/** What a template's `{{marker}}` placeholders can be filled with when a bot is created (see the Client template). */
+export type Answers = { client?: string; business?: string; tribal?: string; scar?: string; wildcard?: string };
+const ANSWER_MAX = 3000;
+const NOT_YET = "- (not captured yet: add it under Brain, Soul)";
+
+/** Each line the user wrote becomes one bullet, verbatim, so their own words end up in the rules. */
+const bullets = (text: string) =>
+  text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => (l.startsWith("- ") ? l : `- ${l}`))
+    .join("\n");
+
+/** Fill the {{markers}} in a new bot's SOUL.md. Missing answers leave a visible "not captured yet" line; nothing is guessed. */
+function fillAnswers(id: string, a: Answers) {
+  const file = path.join(botDir(id), "SOUL.md");
+  const soul = fs.readFileSync(file, "utf8");
+  if (!soul.includes("{{")) return;
+  // One pass with a function: an answer containing "$" or "{{scar}}" is inserted as plain text and never substituted again.
+  const filled = soul.replace(/\{\{(client|business|tribal|scar|wildcard)\}\}/g, (_m, key: keyof Answers) => {
+    const given = (a[key] ?? "").trim().slice(0, ANSWER_MAX);
+    return key === "client" ? given || id : given ? bullets(given) : NOT_YET;
+  });
+  fs.writeFileSync(file, filled);
+}
+
+export function createBot(id: string, template = DEFAULT_TEMPLATE, answers: Answers = {}) {
   if (botExists(id)) throw new Error(`Bot "${id}" already exists`);
   seed(id, template);
+  fillAnswers(id, answers);
   fs.mkdirSync(path.join(botDir(id), "workspace"), { recursive: true });
   watchDir(id); // function declarations hoist, so this works before the definition below
 }
