@@ -26,7 +26,7 @@ test("vault references resolve only in fills, carry their site, and the output i
   const id = listVault().find((e) => e.label === "GitHub")!.id;
   const actions = [{ type: "fill", selector: "#u", value: `vault:${id}.username` }, { type: "fill", selector: "#p", value: `vault:${id}.password` }];
   const r = resolveVaultRefs("b", "https://github.com/login", actions);
-  assert.deepEqual(r.actions.map((a) => [a.value, (a as { site?: string }).site]), [["ghost", "github.com"], ["hunter2", "github.com"]]);
+  assert.deepEqual(r.actions.map((a) => [a.value, (a as { sites?: string[] }).sites]), [["ghost", ["github.com"]], ["hunter2", ["github.com"]]]);
   assert.deepEqual(r.values, ["ghost", "hunter2"]);
   assert.equal(resolveVaultRefs("b", "https://gist.github.com/x", actions).values.length, 2);
   assert.throws(() => resolveVaultRefs("b", "https://evil.example/login", actions), /is for github.com, not evil.example/);

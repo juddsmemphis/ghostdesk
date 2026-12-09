@@ -143,14 +143,16 @@ export const makeTools = (bot: string, askDepth = 0, asks = { n: 0 }) => ({
       try {
         if (actions && usesVault(actions)) {
           // The fill-time site check lives in browse.js; a computer built from an older image would skip it, so refuse.
-          const probe = await exec(bot, ["grep", "-c", "a.site", "/opt/ghostdesk/browse.js"]);
+          const probe = await exec(bot, ["grep", "-c", "process.stdin", "/opt/ghostdesk/browse.js"]);
           if (probe.code !== 0) return "Vault: this bot computer was built from an older image. Put it to sleep and wake it up again to rebuild, then retry.";
           ({ actions, values } = resolveVaultRefs(bot, input.url, actions)); // real values go to the browser only, never into the model's context
         }
       } catch (e) {
         return `Vault: ${(e as Error).message}`;
       }
-      const { code, output } = await exec(bot, ["node", "/opt/ghostdesk/browse.js", JSON.stringify({ ...input, actions })], 90_000);
+      const payload = JSON.stringify({ ...input, actions });
+      // Vault values go in on standard input: a command line is visible to every process in the container (ps, /proc).
+      const { code, output } = values.length ? await exec(bot, ["node", "/opt/ghostdesk/browse.js"], 90_000, payload) : await exec(bot, ["node", "/opt/ghostdesk/browse.js", payload], 90_000);
       const safe = scrubValues(output, values);
       return code === 0 ? safe : `Browser error: ${safe}`;
     },

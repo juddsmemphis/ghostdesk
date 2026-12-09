@@ -35,7 +35,7 @@ const KIND_LABEL: Record<Kind, string> = { login: "Login", card: "Card", contact
 type Form = { id?: string; kind: Kind; label: string; sites: string; hint: string; bots: string[] | "all"; fields: Record<string, string>; saved: string[] };
 
 /** The Vault: logins, cards and contact details the bots can fill into pages by name. Values are typed once and never shown again. */
-export function VaultDialog({ onClose, bot, bots }: { onClose: () => void; bot: string; bots: string[] }) {
+export function VaultDialog({ onClose, bots }: { onClose: () => void; bots: string[] }) {
   const [entries, setEntries] = useState<PublicEntry[] | null>(null);
   const [tab, setTab] = useState<"all" | Kind>("all");
   const [more, setMore] = useState(false);
@@ -54,7 +54,7 @@ export function VaultDialog({ onClose, bot, bots }: { onClose: () => void; bot: 
 
   const open = (kind: Kind, e?: PublicEntry) => {
     setMenu(false), setErr("");
-    setForm({ id: e?.id, kind, label: e?.label ?? "", sites: e?.sites.join(", ") ?? "", hint: e?.hint ?? "", bots: e ? e.bots : [bot], fields: {}, saved: e?.fields ?? [] });
+    setForm({ id: e?.id, kind, label: e?.label ?? "", sites: e?.sites.join(", ") ?? "", hint: e?.hint ?? "", bots: e ? e.bots : [] /* nothing is allowed until you tick a bot */, fields: {}, saved: e?.fields ?? [] });
   };
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,7 +75,7 @@ export function VaultDialog({ onClose, bot, bots }: { onClose: () => void; bot: 
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-4 sm:items-center" onClick={onClose}>
       <div className="max-h-full w-full max-w-xl overflow-y-auto rounded-card bg-surface p-6" onClick={(e) => e.stopPropagation()}>
         {importing ? (
-          <ImportPane bot={bot} bots={bots} onDone={(list) => (setEntries(list), setImporting(false))} onCancel={() => setImporting(false)} />
+          <ImportPane bots={bots} onDone={(list) => (setEntries(list), setImporting(false))} onCancel={() => setImporting(false)} />
         ) : form ? (
           <EntryForm form={form} setForm={setForm} bots={bots} err={err} onSubmit={save} onCancel={() => setForm(null)} onRemove={form.id ? () => remove(form.id!) : undefined} />
         ) : (
@@ -240,10 +240,10 @@ function EntryForm({ form, setForm, bots, err, onSubmit, onCancel, onRemove }: {
   );
 }
 
-function ImportPane({ bot, bots, onDone, onCancel }: { bot: string; bots: string[]; onDone: (e: PublicEntry[]) => void; onCancel: () => void }) {
+function ImportPane({ bots, onDone, onCancel }: { bots: string[]; onDone: (e: PublicEntry[]) => void; onCancel: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<ReturnType<typeof toImportRows> | null>(null);
-  const [who, setWho] = useState<string[] | "all">([bot]);
+  const [who, setWho] = useState<string[] | "all">([]);
   const [msg, setMsg] = useState("");
   const read = async (f?: File) => {
     if (!f) return;
@@ -252,10 +252,10 @@ function ImportPane({ bot, bots, onDone, onCancel }: { bot: string; bots: string
     setMsg(parsed.length ? "" : "No logins found in that file. Export as CSV from your password manager and try again.");
   };
   const go = async () => {
-    const res = await fetch("/api/vault", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ import: rows, bots: who }) });
+    const res = await fetch("/api/vault", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ import: rows?.filter((r) => r.kind === "login"), bots: who }) });
     const d = await res.json();
     if (!res.ok) return setMsg(d.error);
-    alert(`Added ${d.added}. Skipped ${d.skipped} (duplicates, or cards, which need a site and are added by hand).`);
+    alert(`Added ${d.added}. Skipped ${d.skipped} duplicates.`);
     onDone(d.entries);
   };
   const logins = rows?.filter((r) => r.kind === "login").length ?? 0;

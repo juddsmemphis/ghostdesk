@@ -15,6 +15,8 @@ export type VaultEntry = { id: string; kind: Kind; label: string; sites: string[
 /** What the UI and the model see: field names, never values. */
 export type PublicEntry = Omit<VaultEntry, "fields"> & { fields: string[] };
 
+/** More allowed entries than this are not listed in the prompt (a whole password manager would bloat every message and tell the model provider the user's account list). */
+const MAX_PROMPT_ENTRIES = 40;
 const KINDS = new Set<string>(["login", "card", "contact"]);
 const LIMITS = { label: 80, hint: 200, value: 1000, fields: 12, sites: 8 };
 const file = () => path.join(path.dirname(path.resolve(process.env.DATABASE_PATH || "data/ghostdesk.db")), "vault.json");
@@ -157,7 +159,7 @@ export type Resolved<A> = { actions: A[]; values: string[] };
  */
 export function resolveVaultRefs<A extends { type?: string; value?: string }>(bot: string, url: string, actions: A[]): Resolved<A> {
   if (!usesVault(actions)) return { actions, values: [] };
-  const host = new URL(url).host.toLowerCase().replace(/^www\./, "");
+  const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
   const entries = load();
   const values: string[] = [];
   const out = actions.map((a) => {
@@ -167,19 +169,25 @@ export function resolveVaultRefs<A extends { type?: string; value?: string }>(bo
     const e = entries.find((x) => x.id === m[1] && allowed(x, bot));
     if (!e) throw new Error('no Vault entry "' + m[1] + '" for this bot');
     const site = e.sites.find((s) => host === s || host.endsWith("." + s));
-    if (e.sites.length && !site) throw new Error('"' + e.label + '" is for ' + e.sites.join(", ") + ", not " + host);
+    if (e.kind !== "contact" && !site) throw new Error('"' + e.label + '" is for ' + e.sites.join(", ") + ", not " + host);
     const v = e.fields[m[2]];
     if (v === undefined) throw new Error('"' + e.label + '" has no field "' + m[2] + '"');
     values.push(v);
-    return { ...a, value: v, site };
+    return { ...a, value: v, sites: e.sites }; // the browser re-checks the page it is on at fill time, against any of them
   });
   return { actions: out, values };
 }
 
 /** Blank out any resolved value that a page, URL or error message echoed back, before the text reaches the model. */
+const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 export function scrubValues(output: string, values: string[]): string {
   let s = output;
-  for (const v of values) for (const needle of new Set([v, encodeURIComponent(v)])) if (needle) s = s.split(needle).join("[vault]");
+  for (const v of values) {
+    const digits = v.replace(/\D/g, "");
+    const forms = new Set([v, encodeURIComponent(v), new URLSearchParams({ v }).toString().slice(2), escapeHtml(v)]);
+    if (/^\d{12,19}$/.test(v)) for (const g of [4, 5, 6]) forms.add(digits.replace(new RegExp("(\\d{" + g + "})(?=\\d)", "g"), "$1 "));
+    for (const needle of forms) if (needle) s = s.split(needle).join("[vault]");
+  }
   return s;
 }
 
@@ -192,6 +200,7 @@ export function vaultPrompt(bot: string): string {
     return "# Vault\nThe Vault file could not be read (wrong VAULT_SECRET?), so no saved logins are available."; // never take every chat down with it
   }
   if (entries.length === 0) return "";
+  if (entries.length > MAX_PROMPT_ENTRIES) return "# Vault\nThis bot may use " + entries.length + " saved entries, too many to list. Ask the user which login, card or contact entry to use, and they will give its name.";
   const lines = entries.map((e) => "- " + e.id + " (" + e.kind + ") " + e.label + (e.sites.length ? " for " + e.sites.join(", ") : "") + ": fields " + e.fields.join(", ") + (e.hint ? ". " + e.hint : ""));
   return "# Vault\nSaved logins, cards and contact details you are allowed to use. To use one, give browse_web a fill action whose value is vault:<id>.<field>; the real value is typed in for you and never enters this conversation. A login or card only works on its own site(s). Every use asks the user first. Use an entry only when the user's task calls for it.\n" + lines.join("\n");
 }

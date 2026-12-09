@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { addVaultEntry, importVaultEntries, listVault, removeVaultEntry, resolveVaultRefs, seal, updateVaultEntry, vaultPrompt } from "./vault";
+import { scrubValues, addVaultEntry, importVaultEntries, listVault, removeVaultEntry, resolveVaultRefs, seal, updateVaultEntry, vaultPrompt } from "./vault";
 import { parseCsv, toImportRows } from "./vault-import";
 
 const diskFile = () => path.join(path.dirname(process.env.DATABASE_PATH!), "vault.json");
@@ -21,8 +21,8 @@ test("a bot can only see and use entries it was allowed; a new entry is allowed 
   assert.equal(vaultPrompt("b"), ""); // not even mentioned to a bot that is not allowed
   assert.throws(() => resolveVaultRefs("b", "https://shop.example/", ref), /for this bot/);
   assert.equal(resolveVaultRefs("a", "https://shop.example/", ref).values[0], "p");
-  const r = resolveVaultRefs("a", "https://www.pay.example/", ref); // any of the sites, and the matching one is attached
-  assert.equal((r.actions[0] as { site?: string }).site, "pay.example");
+  const r = resolveVaultRefs("a", "https://www.pay.example:8443/", ref); // any of the sites (a port does not matter); the browser re-checks all of them at fill time
+  assert.deepEqual((r.actions[0] as { sites?: string[] }).sites, ["shop.example", "pay.example"]);
   assert.throws(() => resolveVaultRefs("a", "https://other.example/", ref), /is for shop.example, pay.example/);
 
   updateVaultEntry(e.id, { bots: "all" });
@@ -103,4 +103,24 @@ test("import adds usable rows, skips duplicates and cards without a site, and ho
   assert.deepEqual([g.bots, g.sites], [["a"], ["github.com"]]);
   assert.equal(vaultPrompt("b"), "");
   removeVaultEntry(g.id);
+});
+
+test("an old entry with no site is refused everywhere, a contact fills anywhere, and a bot with too many entries is not shown them all", () => {
+  const [iv, tag, data] = seal(JSON.stringify([{ id: "nosite01", kind: "login", label: "Old", fields: { password: "x" } }])).split(".");
+  fs.writeFileSync(diskFile(), JSON.stringify({ iv, tag, data }));
+  assert.throws(() => resolveVaultRefs("any", "https://anywhere.example/", [{ type: "fill", value: "vault:nosite01.password" }]), /is for/);
+  removeVaultEntry("nosite01");
+  const c = addVaultEntry({ kind: "contact", label: "Me", bots: "all", fields: { city: "Brooklyn" } });
+  assert.equal(resolveVaultRefs("any", "https://anywhere.example/", [{ type: "fill", value: `vault:${c.id}.city` }]).values[0], "Brooklyn");
+  removeVaultEntry(c.id);
+  for (let i = 0; i < 41; i++) addVaultEntry({ kind: "login", label: `L${i}`, site: `s${i}.example`, bots: "all", fields: { password: "p" + i } });
+  const p = vaultPrompt("any");
+  assert.match(p, /41 saved entries, too many to list/);
+  assert.ok(!p.includes("s1.example"));
+  for (const e of listVault()) removeVaultEntry(e.id);
+});
+
+test("scrubbing catches form encoding, HTML escaping and grouped card digits", () => {
+  const out = scrubValues("q=a+b%21%27 and &quot;x&quot; and 4111 1111 1111 1111 and 41111 11111 11111 1", ["a b!'", '"x"', "4111111111111111"]);
+  assert.equal(out, "q=[vault] and &quot;x&quot; and [vault] and [vault]".replace("&quot;x&quot;", "[vault]"));
 });

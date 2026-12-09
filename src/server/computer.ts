@@ -159,19 +159,27 @@ export async function rewind(id: string) {
   await create(id, snap);
 }
 
-/** Run a command inside the bot's container (argv array, no host shell involved). */
-export async function exec(id: string, cmd: string[], timeoutMs = 60_000): Promise<{ code: number; output: string }> {
+/**
+ * Run a command inside the bot's container (argv array, no host shell involved). `input`, if given, is sent as one
+ * line on the command's standard input: use it for secrets, because arguments are visible to every process in the
+ * container (ps, /proc). The command must read a line, not wait for end of input.
+ */
+export async function exec(id: string, cmd: string[], timeoutMs = 60_000, input?: string): Promise<{ code: number; output: string }> {
   const found = await find(checkId(id));
   if (!found?.info.State.Running) throw new Error("The bot's computer is not running. Start it from the Computer panel.");
-  const e = await found.c.exec({ Cmd: cmd, AttachStdout: true, AttachStderr: true, WorkingDir: "/workspace", Env: ["DISPLAY=:1"] });
-  const stream = await e.start({ hijack: true, stdin: false });
+  const e = await found.c.exec({ Cmd: cmd, AttachStdin: input !== undefined, AttachStdout: true, AttachStderr: true, WorkingDir: "/workspace", Env: ["DISPLAY=:1"] });
+  const stream = await e.start({ hijack: true, stdin: input !== undefined });
   let output = "";
   const sink = { write: (b: Buffer) => void (output.length < 20_000 && (output += b.toString("utf8"))) };
   docker.modem.demuxStream(stream, sink as never, sink as never);
+  // The stream is left open after writing: half-closing it ends the whole connection on some platforms and the output is lost.
+  if (input !== undefined) stream.write(input.replace(/\r?\n/g, " ") + "\n");
   const timer = setTimeout(() => stream.destroy(), timeoutMs);
   await new Promise((r) => (stream.on("end", r), stream.on("close", r), stream.on("error", r)));
   clearTimeout(timer);
-  const { ExitCode } = await e.inspect();
+  let info = await e.inspect();
+  for (let i = 0; i < 30 && info.Running && info.ExitCode == null; i++) (await new Promise((r) => setTimeout(r, 100)), (info = await e.inspect())); // the stream can close a moment before the exit is recorded
+  const { ExitCode } = info;
   // shortcut: a timed-out command keeps running in the container; stop the computer to kill it.
   return { code: ExitCode ?? -1, output: output.slice(0, 20_000) };
 }

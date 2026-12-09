@@ -1,8 +1,11 @@
-// Usage: node browse.js '<json {url, actions?}>'. Drives the already-running Chromium over CDP and prints the page text.
+// Usage: node browse.js '<json {url, actions?}>', or the same JSON as one line on standard input (used when it carries Vault values, which must not appear in a command line). Drives the already-running Chromium over CDP and prints the page text.
 const { chromium } = require("playwright");
 
+setTimeout(() => { console.error("browse timed out"); process.exit(2); }, 85000); // never outlive the caller's 90 s wait
+
 (async () => {
-  const { url, actions = [] } = JSON.parse(process.argv[2]);
+  const raw = process.argv[2] ?? (await new Promise((ok) => { let s = ""; process.stdin.setEncoding("utf8").on("data", (d) => { s += d; if (s.includes("\n")) ok(s); }).on("end", () => ok(s)); }));
+  const { url, actions = [] } = JSON.parse(raw);
   const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
   const ctx = browser.contexts()[0];
   const page = ctx.pages()[0] ?? (await ctx.newPage());
@@ -12,7 +15,7 @@ const { chromium } = require("playwright");
       // A Vault login carries the site it belongs to; check the page we are on *now*, after any redirects or clicks.
       if (a.site) {
         const host = new URL(page.url()).hostname.toLowerCase().replace(/^www\./, "");
-        if (host !== a.site && !host.endsWith("." + a.site)) throw new Error(`refused to fill a Vault value on ${host}: it belongs to ${a.site}`);
+        if (!(a.sites ?? [a.site]).some((s) => host === s || host.endsWith("." + s))) throw new Error(`refused to fill a Vault value on ${host}: it belongs to ${(a.sites ?? [a.site]).join(", ")}`);
       }
       await page.fill(a.selector, a.value ?? "", { timeout: 10000 });
     }
