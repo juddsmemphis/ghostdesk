@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
@@ -9,13 +10,31 @@ const TRIGGER = /^\/api\/hooks\/[0-9a-f]+$/;
  *    except a POST to a trigger address, which is what tunnels are for. So a tunnel exposes the triggers and nothing else.
  * 2. A browser write from another site carries an Origin header that is not this app; it is refused, so a page open in
  *    the same browser cannot drive the API. Tools without an Origin (curl, the Telegram bridge, routines) are unaffected.
+ * 3. Phone access (optional): a hostname listed in REMOTE_HOST (the name a private front door such as Tailscale Serve gives this
+ *    machine) may reach the whole app, but only with ACCESS_PASSWORD (12+ characters) sent as HTTP Basic auth. Without both, it is refused as in 1.
  */
+const remoteHosts = () => (process.env.REMOTE_HOST ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+const digest = (v: string) => createHash("sha256").update(v).digest();
+
+/** The password the phone sent, compared in constant time; the user name is ignored. */
+function passwordOk(req: NextRequest) {
+  const want = process.env.ACCESS_PASSWORD ?? "";
+  const auth = req.headers.get("authorization") ?? "";
+  if (want.length < 12 || !auth.startsWith("Basic ")) return false;
+  const given = Buffer.from(auth.slice(6), "base64").toString().replace(/^[^:]*:/, "");
+  return timingSafeEqual(digest(given), digest(want));
+}
+
 export function proxy(req: NextRequest) {
-  const host = req.headers.get("host") ?? "";
+  const host = (req.headers.get("host") ?? "").toLowerCase();
   const path = req.nextUrl.pathname;
+  const remote = !LOOPBACK.test(host) && remoteHosts().includes(host);
   if (!LOOPBACK.test(host)) {
     if (req.method === "POST" && TRIGGER.test(path)) return NextResponse.next();
-    return NextResponse.json({ error: "GhostDesk only serves itself on its own machine; a tunnel may reach its trigger addresses only" }, { status: 403 });
+    if (remote) {
+      if ((process.env.ACCESS_PASSWORD ?? "").length < 12) return NextResponse.json({ error: "Phone access needs an ACCESS_PASSWORD of at least 12 characters in .env" }, { status: 403 });
+      if (!passwordOk(req)) return new NextResponse("Sign in", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="GhostDesk"' } });
+    } else return NextResponse.json({ error: "GhostDesk only serves itself on its own machine; a tunnel may reach its trigger addresses only" }, { status: 403 });
   }
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return NextResponse.next();
   const origin = req.headers.get("origin");
@@ -24,7 +43,7 @@ export function proxy(req: NextRequest) {
   try {
     originHost = new URL(origin).host;
   } catch {}
-  if (originHost !== host || !LOOPBACK.test(originHost)) return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
+  if (originHost.toLowerCase() !== host || (!remote && !LOOPBACK.test(originHost))) return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
   return NextResponse.next();
 }
 

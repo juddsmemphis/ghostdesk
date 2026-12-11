@@ -132,6 +132,18 @@ Each `##` section with a `- Cron:` (5 fields) and a `- Do:` prompt is a routine:
 
 GhostDesk long-polls Telegram, so no public URL is needed. Only your own private chat can answer; anyone else gets "Not allowed". The tool name and its input (for example the shell command) are sent to Telegram. After you answer from your phone, the bot continues using the model you last used in the web UI.
 
+### Use it on your phone
+
+The desk stays on your computer and your phone opens it through a private connection. Nothing is put on the public internet.
+
+1. Install [Tailscale](https://tailscale.com/) on the computer and on the phone, and sign in to the same account on both.
+2. Run the desk as the built version, not `npm run dev`: `npm run build`, then `npm run start`.
+3. On the computer, run `tailscale serve --bg 3000`. It prints your private address, like `https://my-pc.tail1234.ts.net`.
+4. In `.env`, set `REMOTE_HOST=my-pc.tail1234.ts.net` (the name only, no `https://`) and `ACCESS_PASSWORD=` to a password of at least 12 characters. Restart GhostDesk.
+5. On the phone, with Tailscale on, open that address, sign in with any user name and your password, then use the browser's **Add to Home screen**.
+
+Without both settings the desk refuses every address but its own, as before. Use `tailscale serve`, not `tailscale funnel` (funnel is public). Connecting a new app with a sign-in page (Notion, GitHub and so on) is best done on the computer. The computer must be on with GhostDesk running; Telegram (above) works the same way from anywhere.
+
 ## Triggers
 
 A trigger is a web address that belongs to one bot. Create one in the bot's Activity tab, give it a name and tell the bot what to do when it fires, and copy the address and its key (the key is shown once). Then post events to it, with the key in an `X-Hook-Key` header:
@@ -181,6 +193,7 @@ Copy `.env.example` to `.env`. Everything is optional.
 | `OLLAMA_BASE_URL` | Ollama address (default `http://localhost:11434`) |
 | `TOOL_APPROVAL_SECRET` | Signs approvals; generated and stored in the database if blank |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Enable Telegram approvals and chat (set both) |
+| `REMOTE_HOST`, `ACCESS_PASSWORD` | Phone access: the private hostname your phone uses (for example from Tailscale Serve) and a password of 12+ characters it must send. Both are needed, see [Use it on your phone](#use-it-on-your-phone) |
 | `EMBED_MODEL` | Embedding model for meaning-based search over Knowledge, such as `openrouter:nvidia/nemotron-3.5-embed-8b:free` (the default when an OpenRouter key is set) or `ollama:nomic-embed-text`; `off` for exact search only. Passage text and search queries are sent to this model's provider |
 | `VISION_MODEL` | Model that reads pictures, recordings and videos kept in Knowledge, as a model id such as `openrouter:google/gemini-3.1-flash-lite`; it must accept images, audio and video. Default: the best free OpenRouter model that does. `off` keeps media without sending it anywhere. Files over 20 MB are kept without text |
 | `DIGEST_TIME` | Nightly digest time (`21:00`), or empty to turn it off. Overrides the Settings dialog |
@@ -190,7 +203,7 @@ Copy `.env.example` to `.env`. Everything is optional.
 
 ## Safety model
 
-- **Local, single user, no login.** The server listens only on your own machine, and refuses requests that arrive under any other hostname, except a POST to a trigger address (see [Triggers](#triggers)). Do not put a login-less proxy in front of it that rewrites the Host header.
+- **Local, single user, no login by default.** The server listens only on your own machine, and refuses requests that arrive under any other hostname, except a POST to a trigger address (see [Triggers](#triggers)). The one opening is the optional phone host (`REMOTE_HOST`), which needs `ACCESS_PASSWORD`. The password is plain HTTP Basic, so only use it behind an encrypted private connection such as Tailscale Serve. Do not put a login-less proxy in front of it that rewrites the Host header.
 - **Approvals are signed by the server**, so a tampered browser cannot fake an Approve. `run_bash` asks unless the command is plainly read-only (a short allowlist; chaining, redirects and substitutions always ask). `browse_web` asks before clicks, key presses and form submits.
 - **The bot computer is isolated, not hardened.** It is a container with limited memory and process count, a desktop reachable only on `127.0.0.1`, and one shared folder (`bots/<id>/workspace/`, writable by the bot). It has normal outbound internet access and runs as root inside the container, so treat what you let it browse and run accordingly.
 - **Take control's view-only mode is a client-side flag**: fine for one local user, not a security boundary.
