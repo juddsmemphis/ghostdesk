@@ -131,21 +131,13 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
   const needsCode = last.some((p) => p.type === "tool-ask_secret" && p.state === "input-available");
   const { text: subtitle, needsYou: needs } = statusLine({ approvals, needsCode, busy, computer });
 
-  return (
-    <section className="flex h-full min-h-0 flex-col">
-      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-rule px-4 md:px-6">
-        <button onClick={onBack} className="btn-ghost -ml-2 md:hidden" aria-label="All bots">
-          Bots
-        </button>
-        <Ghost id={bot} size={30} awake={computer === "awake"} />
-        <div className="min-w-0">
-          <h1 className="truncate text-[15px] font-semibold leading-tight">{botName(bot)}</h1>
-          <p className={`text-[12px] leading-tight ${needs ? "text-accent" : "text-faint"}`}>{subtitle}</p>
-        </div>
+  // The model and thinking menus and Clear: in the header from tablet width up, in a bar under it on a phone.
+  const controls = (
+    <>
         <select
           value={model}
           onChange={(e) => (setModel(e.target.value), localStorage.setItem("ghostdesk.model", e.target.value))}
-          className="ml-auto hidden h-9 max-w-[45%] truncate rounded-full bg-surface sm:block px-3 text-[13px] text-muted outline-none hover:text-ink focus:ring-2 focus:ring-control"
+          className="h-9 min-w-0 flex-1 truncate rounded-full bg-surface px-3 sm:ml-auto sm:max-w-[45%] sm:flex-none text-[13px] text-muted outline-none hover:text-ink focus:ring-2 focus:ring-control"
           aria-label="Model"
         >
           {models?.length === 0 && <option value="">No model yet</option>}
@@ -166,7 +158,7 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
           <select
             value={shownEffort}
             onChange={(e) => setEffort(e.target.value)}
-            className="hidden h-9 rounded-full bg-surface px-3 text-[13px] text-muted outline-none hover:text-ink focus:ring-2 focus:ring-control sm:block"
+            className="h-9 shrink-0 rounded-full bg-surface px-3 text-[13px] text-muted outline-none hover:text-ink focus:ring-2 focus:ring-control"
             aria-label="Effort"
             title="How hard it thinks before answering. More effort is slower and uses more credit."
           >
@@ -180,15 +172,31 @@ export function Chat({ bot, bots, computer, onBack, onProfile }: Props) {
         )}
         <button
           onClick={() => fetch(`/api/chat?bot=${bot}`, { method: "DELETE" }).then(() => setMessages([]))}
-          className="btn-ghost hidden sm:inline-flex"
+          className="btn-ghost shrink-0"
           title="Clear this chat"
         >
           Clear
         </button>
+    </>
+  );
+
+  return (
+    <section className="flex h-full min-h-0 flex-col">
+      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-rule px-4 md:px-6">
+        <button onClick={onBack} className="btn-ghost -ml-2 md:hidden" aria-label="All bots">
+          Bots
+        </button>
+        <Ghost id={bot} size={30} awake={computer === "awake"} />
+        <div className="min-w-0">
+          <h1 className="truncate text-[15px] font-semibold leading-tight">{botName(bot)}</h1>
+          <p className={`text-[12px] leading-tight ${needs ? "text-accent" : "text-faint"}`}>{subtitle}</p>
+        </div>
+        <div className="hidden sm:contents">{controls}</div>
         <button onClick={onProfile} className="btn-ghost desk:hidden" aria-label="Open profile">
           Profile
         </button>
       </header>
+      <div className="flex shrink-0 items-center gap-2 border-b border-rule px-4 py-2 sm:hidden">{controls}</div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6">
         <div className="mx-auto max-w-3xl space-y-5">
