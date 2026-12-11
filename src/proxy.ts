@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+const LOOP_IP = /^(127\.|::1$|\[::1\]$|::ffff:127\.)/;
 const TRIGGER = /^\/api\/hooks\/[0-9a-f]+$/;
 
 /**
@@ -14,6 +15,10 @@ const TRIGGER = /^\/api\/hooks\/[0-9a-f]+$/;
  *    machine) may reach the whole app, but only with ACCESS_PASSWORD (12+ characters) sent as HTTP Basic auth. Without both, it is refused as in 1.
  */
 const remoteHosts = () => (process.env.REMOTE_HOST ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+/** On this machine: a loopback Host AND no forwarding header naming another address. A front door such as Tailscale Serve can pass the client's own "Host: localhost" through, but it always adds the client's real address. */
+const onThisMachine = (req: NextRequest, host: string) =>
+  LOOPBACK.test(host) && (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean).every((ip) => LOOP_IP.test(ip));
+
 const digest = (v: string) => createHash("sha256").update(v).digest();
 
 /** The password the phone sent, compared in constant time; the user name is ignored. */
@@ -28,10 +33,12 @@ function passwordOk(req: NextRequest) {
 export function proxy(req: NextRequest) {
   const host = (req.headers.get("host") ?? "").toLowerCase();
   const path = req.nextUrl.pathname;
-  const remote = !LOOPBACK.test(host) && remoteHosts().includes(host);
-  if (!LOOPBACK.test(host)) {
+  const local = onThisMachine(req, host);
+  const remote = !local && remoteHosts().includes(host);
+  if (!local) {
     if (req.method === "POST" && TRIGGER.test(path)) return NextResponse.next();
     if (remote) {
+      if (req.headers.has("tailscale-funnel-request")) return NextResponse.json({ error: "Phone access is private: a public (Funnel) address is refused" }, { status: 403 });
       if ((process.env.ACCESS_PASSWORD ?? "").length < 12) return NextResponse.json({ error: "Phone access needs an ACCESS_PASSWORD of at least 12 characters in .env" }, { status: 403 });
       if (!passwordOk(req)) return new NextResponse("Sign in", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="GhostDesk"' } });
     } else return NextResponse.json({ error: "GhostDesk only serves itself on its own machine; a tunnel may reach its trigger addresses only" }, { status: 403 });
