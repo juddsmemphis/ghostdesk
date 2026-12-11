@@ -33,7 +33,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
       <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-card bg-surface p-6" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Help">
         <div className="flex items-center">
           <h2 className="text-[20px] font-semibold">Help</h2>
-          <button onClick={onClose} className="btn-ghost ml-auto h-8 text-[13px]">
+          <button autoFocus onClick={onClose} className="btn-ghost ml-auto h-8 text-[13px]">
             Close
           </button>
         </div>

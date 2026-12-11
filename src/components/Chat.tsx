@@ -15,7 +15,7 @@ import { mentions } from "@/server/mentions";
 type Model = { id: string; label: string; name: string; tier: "free" | "paid" | "local"; effort: string[] };
 const EFFORT_LABEL: Record<string, string> = { low: "Effort: low", medium: "Effort: medium", high: "Effort: high", on: "Thinking: on", off: "Thinking: off" };
 const TIERS = [
-  { tier: "free", title: "Free (default)" },
+  { tier: "free", title: "Free" },
   { tier: "paid", title: "Smarter, paid (uses your OpenRouter credit)" },
   { tier: "local", title: "On this computer" },
 ] as const;
