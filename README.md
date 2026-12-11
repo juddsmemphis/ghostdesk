@@ -142,7 +142,7 @@ The desk stays on your computer and your phone opens it through a private connec
 4. In `.env`, set `REMOTE_HOST=my-pc.tail1234.ts.net` (the name only, no `https://`) and `ACCESS_PASSWORD=` to a random password of at least 12 characters (there is no lockout on wrong guesses). Restart GhostDesk.
 5. On the phone, with Tailscale on, open that address, sign in with any user name and your password, then use the browser's **Add to Home screen**.
 
-Without both settings the desk refuses every address but its own, as before. Use `tailscale serve`, not `tailscale funnel` (funnel is public). Connecting a new app with a sign-in page (Notion, GitHub and so on) and watching a bot's computer screen are best done on the computer; they do not work from the phone. The computer must be on with GhostDesk running; Telegram (above) works the same way from anywhere.
+Without both settings the desk refuses every address but its own, as before. Use `tailscale serve`, not `tailscale funnel` (funnel is public), and never forward the port as raw TCP (`--tcp`), which hides who is connecting. Connecting a new app with a sign-in page (Notion, GitHub and so on) and watching a bot's computer screen are best done on the computer; they do not work from the phone. The computer must be on with GhostDesk running; Telegram (above) works the same way from anywhere.
 
 ## Triggers
 

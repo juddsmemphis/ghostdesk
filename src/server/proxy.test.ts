@@ -55,6 +55,7 @@ test("a front door that passes the client's own Host through cannot pass as this
   assert.equal(call("localhost:3000", { forwarded: tailnetPeer, auth: basic(PW) }), 403); // even with the password: this is not a listed host
   assert.equal(call("localhost:3000", { forwarded: "127.0.0.1" }), 200);
   assert.equal(call("localhost:3000", { forwarded: "::1" }), 200);
+  for (const odd of ["127.evil", "127.0.0.1.evil.com", "127.1.2.3.4", ",", "127.0.0.1,", "::ffff:7f00:1"]) assert.equal(call("localhost:3000", { forwarded: odd }), 403, odd); // look-alikes and empty hops are not local
   process.env.REMOTE_HOST = "";
   assert.equal(call("localhost:3000", { forwarded: tailnetPeer }), 403); // also when phone access is not set up at all
 });

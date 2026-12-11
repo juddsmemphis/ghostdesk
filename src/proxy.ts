@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
-const LOOP_IP = /^(127\.|::1$|\[::1\]$|::ffff:127\.)/;
+const LOOP_IP = /^(127(\.\d{1,3}){3}|::1|\[::1\]|::ffff:127(\.\d{1,3}){3})(:\d+)?$/;
 const TRIGGER = /^\/api\/hooks\/[0-9a-f]+$/;
 
 /**
@@ -16,8 +16,12 @@ const TRIGGER = /^\/api\/hooks\/[0-9a-f]+$/;
  */
 const remoteHosts = () => (process.env.REMOTE_HOST ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
 /** On this machine: a loopback Host AND no forwarding header naming another address. A front door such as Tailscale Serve can pass the client's own "Host: localhost" through, but it always adds the client's real address. */
-const onThisMachine = (req: NextRequest, host: string) =>
-  LOOPBACK.test(host) && (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean).every((ip) => LOOP_IP.test(ip));
+const onThisMachine = (req: NextRequest, host: string) => {
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff === null) return LOOPBACK.test(host);
+  const hops = xff.split(",").map((s) => s.trim());
+  return LOOPBACK.test(host) && hops.every((ip) => LOOP_IP.test(ip)); // an empty hop is not a local one
+};
 
 const digest = (v: string) => createHash("sha256").update(v).digest();
 
